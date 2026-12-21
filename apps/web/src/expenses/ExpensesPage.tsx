@@ -28,6 +28,9 @@ type ExpenseEditor = {
   creditCardId: string
 } | null
 
+/** Waits for the user to stop typing before asking the API about the description. */
+const DESCRIPTION_CHECK_DELAY_MS = 400
+
 function formatDate(date: string) {
   const [year, month, day] = date.split('-')
   return `${day}/${month}/${year}`
@@ -71,8 +74,37 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
   const [amountInput, setAmountInput] = useState('')
   const [amountInputInvalid, setAmountInputInvalid] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  // The trimmed description the API last said reads like a card statement payment, and the wallet it was asked in
+  // (the answer depends on that wallet's cards). The warning is derived from it instead of kept as a flag, so it only
+  // shows while the field still holds exactly that text in that wallet: an answer about an older description or
+  // another wallet can never show or keep the warning for the current one.
+  const [cardPaymentCheck, setCardPaymentCheck] = useState<{ walletId: string | null; description: string } | null>(null)
   const lastLoadedWalletId = useRef<string | null>(null)
   const range = useMemo(() => getMonthRange(month), [month])
+  const descriptionToCheck = editor ? editor.description.trim() : ''
+  const showsCardPaymentWarning = descriptionToCheck !== ''
+    && cardPaymentCheck?.walletId === activeWalletId && cardPaymentCheck.description === descriptionToCheck
+
+  useEffect(() => {
+    if (!descriptionToCheck) return
+    const checkController = new AbortController()
+    const timer = window.setTimeout(() => {
+      expensesApi.checkDescription(descriptionToCheck, checkController.signal)
+        .then(({ looksLikeCardPayment }) => {
+          if (checkController.signal.aborted) return
+          setCardPaymentCheck(looksLikeCardPayment ? { walletId: activeWalletId, description: descriptionToCheck } : null)
+        })
+        // The check is advisory: when it fails the form shows no warning, not even an earlier one, and saving is unaffected.
+        .catch(() => {
+          if (!checkController.signal.aborted) setCardPaymentCheck(null)
+        })
+    }, DESCRIPTION_CHECK_DELAY_MS)
+
+    return () => {
+      window.clearTimeout(timer)
+      checkController.abort()
+    }
+  }, [descriptionToCheck, activeWalletId])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -415,7 +447,16 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
                     value={editor.description}
                     onChange={(event) => setEditor({ ...editor, description: event.target.value })}
                     placeholder="Ex.: mercado, transporte ou conta de luz"
+                    aria-describedby={showsCardPaymentWarning ? 'expense-description-card-payment' : undefined}
                   />
+                  {/* The live region stays in the page so screen readers announce the warning when it fills in. */}
+                  <div aria-live="polite" data-testid="expense-description-notices">
+                    {showsCardPaymentWarning && (
+                      <p id="expense-description-card-payment" className="expense-field-notice" role="note">
+                        Isto parece o pagamento da fatura de um cartão. As compras do cartão já contam como gasto, então lançar o pagamento como despesa conta a fatura duas vezes. <a href="/credit-cards">Registrar pagamento da fatura</a>
+                      </p>
+                    )}
+                  </div>
                 </div>
               </div>
               <div className="expense-editor__actions">

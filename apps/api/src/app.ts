@@ -278,11 +278,10 @@ export function createApp(
     ),
   });
 
-  registerCreditCardRoutes(app, {
-    creditCardsService: new CreditCardsService(
-      options.creditCardRepository ?? new PostgresCreditCardsRepository(database),
-    ),
-  });
+  const creditCardsService = new CreditCardsService(
+    options.creditCardRepository ?? new PostgresCreditCardsRepository(database),
+  );
+  registerCreditCardRoutes(app, { creditCardsService });
 
   registerIncomeRoutes(app, {
     incomesService: new IncomesService(
@@ -294,6 +293,7 @@ export function createApp(
     expensesService: new ExpensesService(
       options.expenseRepository ?? new PostgresExpensesRepository(database),
     ),
+    cardNicknames: async (walletId) => (await creditCardsService.list(walletId)).map((card) => card.nickname),
   });
 
   registerInvestmentGoalRoutes(app, {

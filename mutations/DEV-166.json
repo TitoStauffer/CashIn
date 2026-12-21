@@ -1,0 +1,240 @@
+{
+  "ticket": "DEV-166",
+  "mutations": [
+    {
+      "id": "base-rule-kept-for-manual-check",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": "if (looksLikeCardPayment(description)) return true;",
+      "replace": "if (false) return true;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "short-nickname-words-ignored",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": "word.length >= 3",
+      "replace": "word.length >= 1",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "generic-card-words-ignored",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": "new Set([\"cartao\", \"credito\", \"card\", \"bank\", \"banco\", \"de\", \"do\", \"da\"])",
+      "replace": "new Set<string>()",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "nickname-gap-bounded",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": "{0,30}?${card}|",
+      "replace": "{0,300}?${card}|",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "nickname-whole-word",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": "|\")})\\b`;",
+      "replace": "|\")})`;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "accents-ignored",
+      "package": "apps/api",
+      "file": "apps/api/src/credit-cards/card-payment-description.ts",
+      "find": ".normalize(\"NFD\").replace(/[\\u0300-\\u036f]/g, \"\")",
+      "replace": ".normalize(\"NFC\")",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/credit-cards/card-payment-description.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "route-uses-wallet-cards",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.routes.ts",
+      "find": "looksLikePaymentOfWalletCard(request.body.description, cardNicknames)",
+      "replace": "looksLikePaymentOfWalletCard(request.body.description, [])",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "route-rejects-unexpected-fields",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.routes.ts",
+      "find": "rejectUnexpectedProperties([\"description\"])",
+      "replace": "rejectUnexpectedProperties([\"description\", \"amount\"])",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-blank-description-not-checked",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "if (!descriptionToCheck) return",
+      "replace": "if (descriptionToCheck === null) return",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-stale-description-answer-ignored",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "if (checkController.signal.aborted) return",
+      "replace": "if (false) return",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-warning-bound-to-current-description",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "cardPaymentCheck.description === descriptionToCheck",
+      "replace": "cardPaymentCheck.description !== null",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "mobile-stale-answer-ignored",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/expenses/ExpenseForm.tsx",
+      "find": "(looksLikeCardPayment) => { if (current) setFlagged",
+      "replace": "(looksLikeCardPayment) => { setFlagged",
+      "command": [
+        "npx",
+        "jest",
+        "src/expenses/ExpenseForm.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "mobile-blank-description-not-checked",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/expenses/ExpenseForm.tsx",
+      "find": "if (!checkDescription || !trimmed) return",
+      "replace": "if (!checkDescription) return",
+      "command": [
+        "npx",
+        "jest",
+        "src/expenses/ExpenseForm.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "mobile-check-waits-for-typing-pause",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/expenses/ExpenseForm.tsx",
+      "find": "}, DESCRIPTION_CHECK_DELAY_MS)",
+      "replace": "}, 0)",
+      "command": [
+        "npx",
+        "jest",
+        "src/expenses/ExpenseForm.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-warning-bound-to-wallet",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "cardPaymentCheck?.walletId === activeWalletId && ",
+      "replace": "cardPaymentCheck !== null && ",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-failed-check-drops-warning",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "if (!checkController.signal.aborted) setCardPaymentCheck(null)",
+      "replace": "void checkController",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-live-region-persists",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "<div aria-live=\"polite\" data-testid=\"expense-description-notices\">",
+      "replace": "<div data-testid=\"expense-description-notices\">",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}

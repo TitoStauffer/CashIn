@@ -79,6 +79,8 @@
 .expense-field input::placeholder { color: #a1aaa2; }
 .expense-field input:disabled, .expense-field select:disabled { cursor: not-allowed; opacity: .65; }
 .expense-field small { display: block; margin: 5px 0 0; color: #89938b; font-size: 10px; line-height: 1.5; }
+.expense-field-notice { margin: 8px 0 0; padding: 10px 12px; border: 1px solid #ecdcb4; border-radius: 8px; background: #fdf8ec; color: #6b5318; font-size: 11px; line-height: 1.5; }
+.expense-field-notice a { color: #245d40; font-weight: 700; }
 .expense-amount-input { display: flex; align-items: center; overflow: hidden; border: 1px solid #dfe6df; border-radius: 7px; background: #fcfdfb; }
 .expense-amount-input:focus-within { border-color: #4d8a66; box-shadow: 0 0 0 3px rgb(77 138 102 / 13%); }
 .expense-amount-input > span { padding-left: 11px; color: #64796b; font-size: 12px; font-weight: 650; }

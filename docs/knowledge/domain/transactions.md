@@ -1,7 +1,7 @@
 # Movimentações, saldos e metas
 
 **Status:** implementado
-**Última revisão:** 25/10/2026
+**Última revisão:** 21/12/2026
 
 ## Entradas
 
@@ -14,6 +14,7 @@ As despesas pertencem a uma carteira e podem usar uma forma de pagamento cadastr
 - Débito e Pix afetam o saldo financeiro do período.
 - VA/VR e AHO consomem o saldo do benefício correspondente.
 - Crédito é associado a cartão e ciclo de fatura; o gasto não é debitado imediatamente como pagamento à vista.
+- **Pagamento de fatura lançado como despesa (DEV-166):** as compras do cartão já são gasto, então lançar o pagamento da fatura como despesa conta a fatura duas vezes. Enquanto a pessoa digita a descrição, a Web e o app consultam `POST /expenses/description-check` e, se a descrição parecer pagamento de fatura, mostram um aviso com atalho para registrar o pagamento na fatura do cartão. Salvar mesmo assim cria a despesa: a API nunca recusa. A regra fica só na API, em `card-payment-description.ts`: a base é a mesma da conciliação de extrato, e o aviso manual reconhece também o apelido dos cartões da carteira. A importação continua só com a base.
 
 ## Metas
 
@@ -30,8 +31,11 @@ Metas de investimento possuem objetivo, progresso e aportes. Um aporte deve alte
 
 - [`apps/api/src/incomes/incomes.service.ts`](../../../apps/api/src/incomes/incomes.service.ts)
 - [`apps/api/src/expenses/expenses.service.ts`](../../../apps/api/src/expenses/expenses.service.ts)
+- [`apps/api/src/expenses/expenses.routes.ts`](../../../apps/api/src/expenses/expenses.routes.ts)
+- [`apps/api/src/credit-cards/card-payment-description.ts`](../../../apps/api/src/credit-cards/card-payment-description.ts)
 - [`apps/api/src/investment-goals/investment-goals.service.ts`](../../../apps/api/src/investment-goals/investment-goals.service.ts)
 - [`apps/api/src/payment-methods/payment-methods.service.ts`](../../../apps/api/src/payment-methods/payment-methods.service.ts)
 - [`apps/web/src/incomes/IncomesPage.tsx`](../../../apps/web/src/incomes/IncomesPage.tsx)
 - [`apps/web/src/expenses/ExpensesPage.tsx`](../../../apps/web/src/expenses/ExpensesPage.tsx)
+- [`apps/mobile/src/expenses/ExpenseForm.tsx`](../../../apps/mobile/src/expenses/ExpenseForm.tsx)
 - [`apps/web/src/goals/GoalsPage.tsx`](../../../apps/web/src/goals/GoalsPage.tsx)
