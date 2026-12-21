@@ -79,16 +79,16 @@ test("PostgreSQL bank import flags a line already recorded by hand as a statemen
       [walletId, cardId("Principal"), cardId("Secundário"), outsiderWalletId, cardId("De outra carteira")],
     );
     const statementId = (alias: string) => statements.rows.find((row) => row.credit_card_id === cardId(alias))!.id;
-    for (const alias of ["Principal", "Secundário", "De outra carteira"]) {
-      const owner = alias === "De outra carteira" ? outsiderId : userId;
-      const wallet = alias === "De outra carteira" ? outsiderWalletId : walletId;
-      const method = (await database.query<{ id: string }>(
-        "SELECT id FROM payment_methods WHERE wallet_id = $1 AND nature = 'credit_card' ORDER BY created_at LIMIT 1", [wallet],
-      )).rows[0]!.id;
+    // The statements of this wallet get a purchase each, so they have a balance to pay. The other wallet's statement
+    // only holds a manual payment written straight to the database.
+    const creditMethodId = (await database.query<{ id: string }>(
+      "SELECT id FROM payment_methods WHERE wallet_id = $1 AND nature = 'credit_card' ORDER BY created_at LIMIT 1", [walletId],
+    )).rows[0]!.id;
+    for (const alias of ["Principal", "Secundário"]) {
       await database.query(
         `INSERT INTO expenses (user_id, wallet_id, category_id, payment_method_id, payment_method_nature, credit_card_statement_id, amount, date, description)
          VALUES ($1, $2, $3, $4, 'credit_card', $5, 400.00, '2026-10-05', 'COMPRA')`,
-        [owner, wallet, wallet === walletId ? categoryId : null, method, statementId(alias)],
+        [userId, walletId, categoryId, creditMethodId, statementId(alias)],
       );
     }
     // A payment a bank import created is not manual, and a manual payment of another wallet is not this wallet's.
