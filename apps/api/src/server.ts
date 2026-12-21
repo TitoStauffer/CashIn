@@ -3,6 +3,9 @@ import { createApp } from "./app.js";
 import { createDatabase, runMigrations } from "./database.js";
 import { createEmailSenderFromEnvironment } from "./auth/email-sender.js";
 import { trustedProxiesFromEnvironment } from "./trusted-proxies.js";
+import { InfosimplesNfceProvider } from "./invoice-lookups/infosimples-nfce-provider.js";
+import { InvoiceLookupWorker } from "./invoice-lookups/invoice-lookup-worker.js";
+import { PostgresInvoiceLookupsRepository } from "./invoice-lookups/postgres-invoice-lookups.repository.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -18,7 +21,14 @@ function positiveIntegerFromEnvironment(name: string, fallback: number): number 
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 
+// Reading invoices from their QR code stays off until the provider token is configured (DEV-169).
+const infosimplesToken = process.env.INFOSIMPLES_TOKEN?.trim();
+const nfceProvider = infosimplesToken ? new InfosimplesNfceProvider(infosimplesToken) : null;
+const invoiceLookupRepository = new PostgresInvoiceLookupsRepository(database);
+
 const app = createApp(database, {
+  invoiceLookupRepository,
+  nfceProvider,
   logger: true,
   emailSender: createEmailSenderFromEnvironment(),
   authConfiguration: {
@@ -34,9 +44,14 @@ const app = createApp(database, {
 
 const port = Number(process.env.PORT ?? 3000);
 
+const invoiceLookupWorker = nfceProvider
+  ? new InvoiceLookupWorker(invoiceLookupRepository, nfceProvider, app.log)
+  : null;
+
 try {
   await runMigrations(database);
   await app.listen({ port, host: "0.0.0.0" });
+  invoiceLookupWorker?.start(positiveIntegerFromEnvironment("INVOICE_LOOKUP_POLL_INTERVAL_MS", 5000));
 } catch (error) {
   app.log.error(error);
   await pool.end();
@@ -44,6 +59,7 @@ try {
 }
 
 const shutdown = async () => {
+  invoiceLookupWorker?.stop();
   await app.close();
   await pool.end();
 };

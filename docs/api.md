@@ -122,6 +122,20 @@ Todas as operações de saída exigem uma sessão autenticada e são isoladas pe
 
 O valor deve ser positivo. As categorias precisam pertencer à carteira selecionada e ter natureza `expense`; a subcategoria, quando informada, precisa pertencer à categoria selecionada. Uma forma de pagamento e um cartão informados precisam pertencer à mesma carteira; novos lançamentos só podem usar meios e cartões ativos. IDs de saídas de outras carteiras não podem ser consultados, alterados ou excluídos.
 
+## Leitura de nota fiscal pelo QR code (NFC-e)
+
+DEV-169. A pessoa envia o conteúdo do QR code da nota fiscal de consumidor. A API consulta a nota em segundo plano e devolve um rascunho para revisão. Nada é lançado sem a pessoa confirmar: a confirmação usa `POST /expenses` com `invoiceAccessKey` e `items` (DEV-168).
+
+- `POST /invoice-lookups` recebe `{ "qrCode": "<conteúdo lido do QR code>" }` (até 2000 caracteres, sem outros campos) na carteira selecionada. Responde `202` com a consulta pendente, ou `200` se a mesma nota já tiver rascunho pronto nessa carteira. O QR code é validado antes de qualquer consulta: formatos v1 (`chNFe`), v2 e v3 (`p=chave|versão|ambiente|...`), chave com dígito verificador correto e modelo 65 (NFC-e), ambiente de produção e host oficial da SEFAZ do estado da nota, conforme a tabela da ENCAT. A API nunca acessa a URL do QR code: ela extrai a chave e consulta o fornecedor por ela. Conteúdo inválido responde `400` com mensagem em português. Com 5 consultas pendentes na carteira, responde `429`. Sem fornecedor configurado, responde `503`.
+- `GET /invoice-lookups/:lookupId` devolve `{ id, status, message, draft, suggestedCategoryId, existingExpenseId, expiresAt }`.
+  - `status` é `pending`, `ready` ou `failed`. Em `failed`, `message` explica o motivo em português: nota não encontrada, cancelada, ilegível ou fornecedor sem resposta.
+  - `draft` traz `invoiceAccessKey`, `establishmentName`, `establishmentTaxId` (CNPJ ou `null`), `issuedOn`, `totalAmount` (valor a pagar, com descontos) e `items`. O CPF e o nome do consumidor nunca são guardados.
+  - `suggestedCategoryId` é a categoria da despesa mais recente da carteira com a mesma descrição que o estabelecimento.
+  - `existingExpenseId` aponta a despesa já lançada com essa nota na carteira.
+  - Consulta de outra carteira, inexistente ou expirada responde `404`. Os rascunhos expiram em 24 horas.
+- Enviar a mesma nota de novo na carteira reaproveita a consulta pendente ou pronta, sem nova cobrança do fornecedor. Uma consulta que falhou não impede tentar de novo.
+- O fornecedor é a Infosimples. A leitura fica desligada enquanto `INFOSIMPLES_TOKEN` não estiver configurado. Cada consulta tem timeout, e uma falha transitória é tentada até 3 vezes, com espera crescente. O teto mensal de gasto (DEV-170) precisa estar integrado antes de o token ser configurado.
+
 ## Resumo financeiro
 
 `GET /financial-summary?from=AAAA-MM-DD&to=AAAA-MM-DD` retorna os totais da carteira selecionada, com filtros de data opcionais e inclusivos. `incomeTotal` e `expenseTotal` continuam representando todos os lançamentos do período, contabilizados nas datas das compras. `availableBalance` mantém compatibilidade e equivale a `cashBalance`, que considera entradas em dinheiro, despesas pagas em dinheiro, aportes e pagamentos de faturas na data da quitação. O pagamento da fatura não duplica `expenseTotal`. `benefitBalances` informa separadamente os saldos de VA, VR e AHO; cada despesa paga com um benefício reduz somente o saldo daquele tipo. Entradas antigas sem destino são tratadas como dinheiro.

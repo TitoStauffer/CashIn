@@ -59,6 +59,10 @@ import type { FinancialCategorizationRulesRepository, FinancialImportParser, Fin
 import { REQUEST_ID_HEADER, resolveRequestId } from "./shared/request-id.js";
 import type { FinancialImportMetrics } from "./financial-imports/financial-imports.metrics.js";
 import { OpenTelemetryFinancialImportMetrics } from "./business-metrics.js";
+import { InvoiceLookupsService } from "./invoice-lookups/invoice-lookups.service.js";
+import { PostgresInvoiceLookupsRepository } from "./invoice-lookups/postgres-invoice-lookups.repository.js";
+import { registerInvoiceLookupRoutes } from "./invoice-lookups/invoice-lookups.routes.js";
+import type { InvoiceLookupRepository, NfceProvider } from "./invoice-lookups/invoice-lookups.types.js";
 
 // What a request contributes to a log line, decided here instead of left to the defaults. Nothing in
 // the API logs a payload or a header today, and this is what keeps it that way: the serializers let
@@ -104,6 +108,9 @@ export interface AppOptions {
   financialCategorizationRulesRepository?: FinancialCategorizationRulesRepository;
   financialImportParser?: FinancialImportParser;
   financialImportMetrics?: FinancialImportMetrics;
+  invoiceLookupRepository?: InvoiceLookupRepository;
+  // The NFC-e provider (DEV-169). Absent, reading invoices answers that the feature is unavailable.
+  nfceProvider?: NfceProvider | null;
   authConfiguration?: Partial<AuthConfiguration>;
   walletInvitationTokenTtlHours?: number;
   walletAccessLinkTtlHours?: number;
@@ -316,6 +323,13 @@ export function createApp(
         options.financialCategorizationRulesRepository ?? new PostgresFinancialCategorizationRulesRepository(database),
       ),
       options.financialImportMetrics ?? new OpenTelemetryFinancialImportMetrics(),
+    ),
+  });
+
+  registerInvoiceLookupRoutes(app, {
+    invoiceLookupsService: new InvoiceLookupsService(
+      options.invoiceLookupRepository ?? new PostgresInvoiceLookupsRepository(database),
+      options.nfceProvider ?? null,
     ),
   });
 

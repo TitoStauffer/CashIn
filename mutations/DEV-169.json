@@ -1,0 +1,397 @@
+{
+  "ticket": "DEV-169",
+  "mutations": [
+    {
+      "id": "qr-nfce-model-only",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "if (payload.key.slice(20, 22) !== NFCE_MODEL)",
+      "replace": "if (false)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-production-only",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "if (payload.environment !== PRODUCTION_ENVIRONMENT)",
+      "replace": "if (false)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-official-host",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "|| !hosts.includes(withoutWww(url.hostname))",
+      "replace": "|| false",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-host-of-key-state",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "NFCE_QR_CODE_HOSTS[payload.key.slice(0, 2)] ?? []",
+      "replace": "Object.values(NFCE_QR_CODE_HOSTS).flat()",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-no-credentials-in-url",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "url.username || url.password || url.port ||",
+      "replace": "url.port ||",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-known-versions",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": "if (![\"2\", \"3\"].includes(version)) return null;",
+      "replace": "if (false) return null;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "qr-www-ignored",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-qr-code.ts",
+      "find": ".replace(/^www\\./, \"\")",
+      "replace": ".replace(/^$/, \"\")",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-qr-code.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-not-found",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "if (payload.code === NOT_FOUND_CODE) return { kind: \"not_found\" };",
+      "replace": "if (false) return { kind: \"not_found\" };",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-cancelled",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "if (invoice.cancelada === true ||",
+      "replace": "if (false ||",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-amount-paid-first",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "\"normalizado_valor_a_pagar\", \"valor_a_pagar\", \"normalizado_valor_total\", \"valor_total\",",
+      "replace": "\"normalizado_valor_total\", \"valor_total\", \"normalizado_valor_a_pagar\", \"valor_a_pagar\",",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-never-rounds",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "if (trimmedFraction.length > maxDecimals || integer.length > 11) return null;",
+      "replace": "if (integer.length > 11) return null;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-zero-total-unreadable",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "|| /^0\\.00$/.test(totalAmount)",
+      "replace": "|| false",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-bad-item-unreadable",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "if (items.some((item) => item === null)) return null;",
+      "replace": "if (false) return null;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-attempt-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "} else if (claimed.attempts < MAX_LOOKUP_ATTEMPTS) {",
+      "replace": "} else if (claimed.attempts < MAX_LOOKUP_ATTEMPTS + 1) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-growing-delay",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "RETRY_DELAY_SECONDS * claimed.attempts",
+      "replace": "RETRY_DELAY_SECONDS",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-throw-is-transient",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": ".catch(() => ({ kind: \"transient_error\" as const }));",
+      "replace": ".catch((error: unknown) => { throw error; });",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "service-pending-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
+      "find": ">= MAX_PENDING_LOOKUPS_PER_WALLET",
+      "replace": ">  MAX_PENDING_LOOKUPS_PER_WALLET",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookups.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "service-unavailable-without-provider",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
+      "find": "if (!this.provider) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookups.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "routes-unknown-fields-refused",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookups.routes.ts",
+      "find": "Object.keys(body).some((key) => key !== \"qrCode\")",
+      "replace": "false",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookups.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-skip-locked",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "FOR UPDATE SKIP LOCKED",
+      "replace": "FOR UPDATE",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-lease-respected",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "AND (locked_until IS NULL OR locked_until <= now())",
+      "replace": "AND true",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-expired-replaced",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "\"DELETE FROM invoice_lookups WHERE wallet_id = $1 AND access_key = $2 AND expires_at <= now()\"",
+      "replace": "\"DELETE FROM invoice_lookups WHERE wallet_id = $1 AND access_key = $2 AND false\"",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-latest-category",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "ORDER BY date DESC, created_at DESC, id DESC",
+      "replace": "ORDER BY date ASC, created_at DESC, id DESC",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-ready-is-final",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "SET status = 'failed', failure_reason = $2, locked_until = NULL, updated_at = now()\n       WHERE id = $1 AND status = 'pending'",
+      "replace": "SET status = 'failed', failure_reason = $2, draft = NULL, locked_until = NULL, updated_at = now()\n       WHERE id = $1",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "migration-failed-does-not-block",
+      "package": "apps/api",
+      "file": "apps/api/migrations/022_invoice_lookups.sql",
+      "find": "  ON invoice_lookups (wallet_id, access_key)\n  WHERE status <> 'failed';",
+      "replace": "  ON invoice_lookups (wallet_id, access_key);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-log-without-draft",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "{ lookupId: claimed.id, attempt: claimed.attempts }, \"Invoice lookup ready\"",
+      "replace": "{ lookupId: claimed.id, attempt: claimed.attempts, draft: result.draft }, \"Invoice lookup ready\"",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-log-without-access-key",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "outcome: result.kind }, \"Invoice lookup failed\"",
+      "replace": "outcome: result.kind, accessKey: claimed.accessKey }, \"Invoice lookup failed\"",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-log-without-provider-error",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": ".catch(() => ({ kind: \"transient_error\" as const }));",
+      "replace": ".catch((error: unknown) => { this.logger.warn({ err: error }, \"Provider failed\"); return { kind: \"transient_error\" as const }; });",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}
