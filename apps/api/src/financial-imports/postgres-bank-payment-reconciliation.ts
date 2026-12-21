@@ -28,7 +28,7 @@ function toCents(value: string): bigint {
 
 // Changing the type changes the item's identity, so the fingerprint is recalculated with the fields
 // that will be persisted. Otherwise a later import of the same line would not be seen as duplicate.
-function asStatementPayment(
+export function asStatementPayment(
   item: ParsedFinancialImportItem,
   creditCardStatementId: string | null,
   validationStatus: "valid" | "uncategorized",

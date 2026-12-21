@@ -1,0 +1,229 @@
+{
+  "ticket": "DEV-165",
+  "mutations": [
+    {
+      "id": "only-expenses",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.type !== \"expense\" || !item.date || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "replace": "if (!item.date || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-outgoing-lines",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.type !== \"expense\" || !item.date || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "replace": "if (item.type !== \"expense\" || !item.date || !item.signedAmount) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-dated-lines",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.type !== \"expense\" || !item.date || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "replace": "if (item.type !== \"expense\" || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "description-path-left-alone",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (looksLikeCardPayment(item.description)) return false;",
+      "replace": "if (false) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "wallet-transfer-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.walletTransferId || item.transferCounterpartWalletId) return false;",
+      "replace": "if (item.transferCounterpartWalletId) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "counterpart-wallet-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.walletTransferId || item.transferCounterpartWalletId) return false;",
+      "replace": "if (item.walletTransferId) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "categorized-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.categoryId) return false;",
+      "replace": "if (false) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "invalid-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "return item.validationStatus !== \"invalid\" && item.validationStatus !== \"duplicate\";",
+      "replace": "return item.validationStatus !== \"duplicate\";",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "duplicate-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "return item.validationStatus !== \"invalid\" && item.validationStatus !== \"duplicate\";",
+      "replace": "return item.validationStatus !== \"invalid\";",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "exact-amount-only",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "!claimed.has(candidate.statementId) && moneyToCents(candidate.outstandingAmount) === paid",
+      "replace": "!claimed.has(candidate.statementId)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "claimed-statement-not-offered",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "!claimed.has(candidate.statementId) && moneyToCents(candidate.outstandingAmount) === paid",
+      "replace": "moneyToCents(candidate.outstandingAmount) === paid",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "suggestion-claims-statement",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "claimed.add(exact[0]!.statementId);",
+      "replace": "void claimed;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "description-claims-count",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "const claimed = new Set(items.flatMap((item) => item.creditCardStatementId ? [item.creditCardStatementId] : []));",
+      "replace": "const claimed = new Set<string>();",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "suggestion-waits-for-person",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "suggested.push(asStatementPayment(item, exact[0]!.statementId, \"uncategorized\", amountSuggestionMessage(exact[0]!)));",
+      "replace": "suggested.push(asStatementPayment(item, exact[0]!.statementId, \"valid\", amountSuggestionMessage(exact[0]!)));",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "ambiguous-amount-left-to-person",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "} else if (exact.length > 1) {",
+      "replace": "} else if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "preview-suggests-by-amount",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers);",
+      "replace": "return withWalletTransfers;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}
