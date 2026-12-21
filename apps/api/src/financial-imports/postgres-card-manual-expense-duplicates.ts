@@ -63,7 +63,7 @@ export async function markManualCardExpenseDuplicates(
   const purchases = participants.filter(takesPartInManualMatching).sort((left, right) => left.sequence - right.sequence);
   if (purchases.length === 0) return items;
 
-  const dates = purchases.map((item) => item.date!).sort();
+  const dates = purchases.map((item) => item.date!).sort((left, right) => left.localeCompare(right));
   const amounts = [...new Set(purchases.map((item) => absoluteAmount(item.signedAmount!)))];
   // The card of an expense is the card of its statement. An expense with an import item behind it is not
   // manual: it is already compared, by fingerprint and FITID, with every later import of this card.
