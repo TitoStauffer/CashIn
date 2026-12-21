@@ -1,7 +1,7 @@
 # Arquitetura do banco de dados
 
 **Status:** confirmado
-**Última revisão:** 25/10/2026
+**Última revisão:** 21/12/2026
 
 ## Estratégia
 
@@ -22,6 +22,7 @@ O PostgreSQL é acessado pelo driver `pg`. `runMigrations` cria `schema_migratio
 - Valores financeiros usam `numeric` com duas casas e limites explícitos.
 - Formas, cartões e registros históricos são desativados ou preservados quando a exclusão quebraria rastreabilidade.
 - Confirmação e desfazer de importações usam transações.
+- Itens de nota fiscal (`expense_items`, DEV-168) apontam para a despesa por `(expense_id, wallet_id)` e são excluídos junto com ela; a chave de acesso da nota é única por carteira (`expenses_wallet_invoice_access_key_key`).
 
 ## Atenção à numeração
 
@@ -31,5 +32,6 @@ Existem duas migrations iniciadas por `013_`. A ordem efetiva é lexical pelo no
 
 - [`apps/api/src/database.ts`](../../../apps/api/src/database.ts)
 - [`apps/api/migrations/014_import_sessions.sql`](../../../apps/api/migrations/014_import_sessions.sql)
+- [`apps/api/migrations/021_expense_invoice_items.sql`](../../../apps/api/migrations/021_expense_invoice_items.sql)
 - [`compose.yaml`](../../../compose.yaml)
 - [`apps/api/src/financial-imports/postgres-financial-imports.repository.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.repository.ts)

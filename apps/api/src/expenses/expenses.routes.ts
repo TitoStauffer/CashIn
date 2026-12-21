@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { ExpenseError } from "./expenses.errors.js";
+import { DuplicateInvoiceError, ExpenseError } from "./expenses.errors.js";
 import type { ExpensesService } from "./expenses.service.js";
 import type { ExpenseInput } from "./expenses.types.js";
 import { MONEY_AMOUNT_PATTERN } from "../shared/money.js";
@@ -38,10 +38,34 @@ const expenseBodySchema = {
     subcategoryId: { anyOf: [uuidSchema, { type: "null" }] },
     paymentMethodId: { anyOf: [uuidSchema, { type: "null" }] },
     creditCardId: { anyOf: [uuidSchema, { type: "null" }] },
+    invoiceAccessKey: { anyOf: [{ type: "string", pattern: "^\\d{44}$" }, { type: "null" }] },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["description", "quantity", "unitAmount", "totalAmount"],
+        properties: {
+          description: { type: "string", minLength: 1, maxLength: 500 },
+          quantity: { type: "string", minLength: 1, maxLength: 16 },
+          unit: { anyOf: [{ type: "string", maxLength: 10 }, { type: "null" }] },
+          unitAmount: { type: "string", minLength: 1, maxLength: 22 },
+          totalAmount: { type: "string", minLength: 1, maxLength: 15 },
+        },
+      },
+    },
   },
 };
 
+const EXPENSE_BODY_PROPERTIES = [
+  "amount", "date", "description", "categoryId", "subcategoryId", "paymentMethodId", "creditCardId", "invoiceAccessKey", "items",
+];
+const EXPENSE_ITEM_PROPERTIES = ["description", "quantity", "unit", "unitAmount", "totalAmount"];
+
 function sendExpenseError(error: unknown, reply: FastifyReply) {
+  if (error instanceof DuplicateInvoiceError) {
+    return reply.code(error.statusCode).send({ message: error.message, existingExpenseId: error.existingExpenseId });
+  }
   if (error instanceof ExpenseError) {
     return reply.code(error.statusCode).send({ message: error.message });
   }
@@ -55,6 +79,20 @@ function rejectUnexpectedProperties(allowedProperties: string[]) {
     if (Object.keys(value).some((key) => !allowedProperties.includes(key))) {
       return reply.code(400).send({ message: "Os dados enviados são inválidos." });
     }
+  };
+}
+
+// Fastify drops unknown properties silently; a typo in an item field must fail instead of losing data.
+function rejectUnexpectedExpenseProperties() {
+  const rejectTopLevel = rejectUnexpectedProperties(EXPENSE_BODY_PROPERTIES);
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const rejected = await rejectTopLevel(request, reply);
+    if (rejected) return rejected;
+    const items = (request.body as { items?: unknown } | null)?.items;
+    if (!Array.isArray(items)) return;
+    const hasUnexpected = items.some((item) => typeof item === "object" && item !== null
+      && Object.keys(item).some((key) => !EXPENSE_ITEM_PROPERTIES.includes(key)));
+    if (hasUnexpected) return reply.code(400).send({ message: "Os dados enviados são inválidos." });
   };
 }
 
@@ -124,7 +162,7 @@ export function registerExpenseRoutes(app: FastifyInstance, options: RouteOption
     "/expenses",
     {
       preHandler: [app.authenticate, app.resolveWalletContext],
-      preValidation: rejectUnexpectedProperties(["amount", "date", "description", "categoryId", "subcategoryId", "paymentMethodId", "creditCardId"]),
+      preValidation: rejectUnexpectedExpenseProperties(),
       schema: { body: expenseBodySchema },
     },
     async (request, reply) => {
@@ -137,11 +175,27 @@ export function registerExpenseRoutes(app: FastifyInstance, options: RouteOption
     },
   );
 
+  app.get<{ Params: ExpenseParams }>(
+    "/expenses/:expenseId",
+    {
+      preHandler: [app.authenticate, app.resolveWalletContext],
+      schema: { params: { type: "object", required: ["expenseId"], properties: { expenseId: uuidSchema } } },
+    },
+    async (request, reply) => {
+      try {
+        const item = await options.expensesService.getExpense(request.currentUser!.id, request.currentWalletId!, request.params.expenseId);
+        return reply.code(200).send(item);
+      } catch (error) {
+        return sendExpenseError(error, reply);
+      }
+    },
+  );
+
   app.put<{ Params: ExpenseParams; Body: ExpenseInput }>(
     "/expenses/:expenseId",
     {
       preHandler: [app.authenticate, app.resolveWalletContext],
-      preValidation: rejectUnexpectedProperties(["amount", "date", "description", "categoryId", "subcategoryId", "paymentMethodId", "creditCardId"]),
+      preValidation: rejectUnexpectedExpenseProperties(),
       schema: {
         params: { type: "object", required: ["expenseId"], properties: { expenseId: uuidSchema } },
         body: expenseBodySchema,

@@ -204,3 +204,118 @@ test("PostgreSQL expense CRUD enforces ownership, category nature, references, a
     await adminPool.end();
   }
 });
+
+test("PostgreSQL keeps invoice items in order with their precision and one launch of each invoice per wallet", {
+  skip: !testDatabaseUrl,
+}, async () => {
+  const schemaName = `expense_invoice_${randomBytes(8).toString("hex")}`;
+  const adminPool = new Pool({ connectionString: testDatabaseUrl });
+  let scopedPool: Pool | undefined;
+  try {
+    await adminPool.query(`CREATE SCHEMA ${schemaName}`);
+    scopedPool = new Pool({ connectionString: testDatabaseUrl, options: `-c search_path=${schemaName}` });
+    const database = createDatabase(scopedPool);
+    await runMigrations(database);
+    const users = await database.query<{ id: string; email: string }>(
+      `INSERT INTO users (email, password_hash, email_verified_at)
+       VALUES ($1, 'test-hash', now()), ($2, 'test-hash', now()) RETURNING id, email`,
+      [`invoice-${schemaName}@example.com`, `invoice-other-${schemaName}@example.com`],
+    );
+    const userId = users.rows.find((row) => row.email === `invoice-${schemaName}@example.com`)!.id;
+    const otherUserId = users.rows.find((row) => row.email === `invoice-other-${schemaName}@example.com`)!.id;
+    const wallets = await database.query<{ owner_user_id: string; id: string }>(
+      "SELECT owner_user_id, id FROM wallets WHERE owner_user_id = ANY($1::uuid[])", [[userId, otherUserId]],
+    );
+    const walletId = wallets.rows.find((row) => row.owner_user_id === userId)!.id;
+    const otherWalletId = wallets.rows.find((row) => row.owner_user_id === otherUserId)!.id;
+    const categories = await database.query<{ id: string; wallet_id: string }>(
+      `INSERT INTO categories (user_id, wallet_id, name, nature)
+       VALUES ($1, $2, 'Mercado', 'expense'), ($3, $4, 'Mercado', 'expense') RETURNING id, wallet_id`,
+      [userId, walletId, otherUserId, otherWalletId],
+    );
+    const categoryId = categories.rows.find((row) => row.wallet_id === walletId)!.id;
+    const otherCategoryId = categories.rows.find((row) => row.wallet_id === otherWalletId)!.id;
+    const service = new ExpensesService(new PostgresExpensesRepository(database));
+    const key = "35261211222333000181650010000000011000079199";
+    const items = [
+      { description: "Arroz 5kg", quantity: "1", unit: "UN", unitAmount: "27.9", totalAmount: "27.90" },
+      { description: "Banana prata", quantity: "1.2350", unit: "KG", unitAmount: "6.9900000001", totalAmount: "8.63" },
+      { description: "Sacola", quantity: "2", unit: null, unitAmount: "0", totalAmount: "0" },
+    ];
+
+    // The items do not need to add up to the amount: a whole-invoice discount is not refused.
+    const created = await service.createExpense(userId, walletId, {
+      amount: "30.00", date: "2026-12-21", categoryId, invoiceAccessKey: key, items,
+    });
+    assert.equal(created.invoiceAccessKey, key);
+    assert.equal(created.itemCount, 3);
+    assert.deepEqual(created.items, [
+      { description: "Arroz 5kg", quantity: "1", unit: "UN", unitAmount: "27.9", totalAmount: "27.90" },
+      { description: "Banana prata", quantity: "1.235", unit: "KG", unitAmount: "6.9900000001", totalAmount: "8.63" },
+      { description: "Sacola", quantity: "2", unit: null, unitAmount: "0", totalAmount: "0.00" },
+    ]);
+    assert.deepEqual((await service.getExpense(userId, walletId, created.id)).items, created.items);
+    const listed = (await service.listExpenses(userId, walletId)).find((expense) => expense.id === created.id);
+    assert.equal(listed?.itemCount, 3);
+    assert.equal(listed?.invoiceAccessKey, key);
+    await assert.rejects(service.getExpense(otherUserId, otherWalletId, created.id), (error: unknown) => (error as { statusCode?: number }).statusCode === 404);
+
+    const isDuplicate = (error: unknown) => (error as { statusCode?: number }).statusCode === 409
+      && (error as { existingExpenseId?: string }).existingExpenseId === created.id;
+    await assert.rejects(service.createExpense(userId, walletId, { amount: "30.00", date: "2026-12-21", categoryId, invoiceAccessKey: key }), isDuplicate);
+    // Another wallet may hold the same invoice.
+    const elsewhere = await service.createExpense(otherUserId, otherWalletId, {
+      amount: "30.00", date: "2026-12-21", categoryId: otherCategoryId, invoiceAccessKey: key,
+    });
+    assert.equal(elsewhere.invoiceAccessKey, key);
+
+    // Two simultaneous launches of the same invoice: exactly one is saved.
+    const otherKey = "35261211222333000181650010000000021000158380";
+    const race = await Promise.allSettled([1, 2].map(() => service.createExpense(userId, walletId, {
+      amount: "5.00", date: "2026-12-21", categoryId, invoiceAccessKey: otherKey,
+    })));
+    assert.equal(race.filter((result) => result.status === "fulfilled").length, 1);
+    const raceLoss = race.find((result) => result.status === "rejected") as PromiseRejectedResult;
+    assert.equal((raceLoss.reason as { statusCode?: number }).statusCode, 409);
+    const raceWinner = (race.find((result) => result.status === "fulfilled") as PromiseFulfilledResult<{ id: string }>).value;
+    assert.equal((raceLoss.reason as { existingExpenseId?: string }).existingExpenseId, raceWinner.id);
+
+    // Editing without the invoice fields keeps them; sending them replaces or clears them.
+    const kept = await service.updateExpense(userId, walletId, created.id, { amount: "31.00", date: "2026-12-21", categoryId });
+    assert.equal(kept.invoiceAccessKey, key);
+    assert.equal(kept.itemCount, 3);
+    const replaced = await service.updateExpense(userId, walletId, created.id, {
+      amount: "31.00", date: "2026-12-21", categoryId, items: [items[2]!, items[0]!],
+    });
+    assert.deepEqual(replaced.items.map((item) => item.description), ["Sacola", "Arroz 5kg"]);
+    await assert.rejects(
+      service.updateExpense(userId, walletId, created.id, { amount: "31.00", date: "2026-12-21", categoryId, invoiceAccessKey: otherKey }),
+      (error: unknown) => (error as { existingExpenseId?: string }).existingExpenseId === raceWinner.id,
+    );
+    const unchangedAfterConflict = await service.getExpense(userId, walletId, created.id);
+    assert.equal(unchangedAfterConflict.invoiceAccessKey, key);
+    assert.equal(unchangedAfterConflict.itemCount, 2);
+
+    // Deleting the expense removes its items and frees the key for a new launch.
+    await service.deleteExpense(userId, walletId, created.id);
+    const orphanItems = await database.query<{ count: string }>("SELECT count(*) FROM expense_items WHERE expense_id = $1", [created.id]);
+    assert.equal(orphanItems.rows[0]?.count, "0");
+    const relaunched = await service.createExpense(userId, walletId, { amount: "30.00", date: "2026-12-21", categoryId, invoiceAccessKey: key });
+    assert.equal(relaunched.invoiceAccessKey, key);
+
+    // The database refuses what the API would never write.
+    await assert.rejects(database.query("UPDATE expenses SET invoice_access_key = '123' WHERE id = $1", [relaunched.id]));
+    await assert.rejects(database.query(
+      `INSERT INTO expense_items (expense_id, wallet_id, position, description, quantity, unit_amount, total_amount)
+       VALUES ($1, $2, 1, 'Item', 0, 1, 1)`, [relaunched.id, walletId],
+    ));
+    await assert.rejects(database.query(
+      `INSERT INTO expense_items (expense_id, wallet_id, position, description, quantity, unit_amount, total_amount)
+       VALUES ($1, $2, 1, 'Item', 1, 1, 1)`, [relaunched.id, otherWalletId],
+    ));
+  } finally {
+    await scopedPool?.end();
+    await adminPool.query(`DROP SCHEMA IF EXISTS ${schemaName} CASCADE`);
+    await adminPool.end();
+  }
+});

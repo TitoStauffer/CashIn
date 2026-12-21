@@ -4,7 +4,7 @@ import { createApp } from "../app.js";
 import type { Database, QueryExecutor } from "../database.js";
 import { hashToken } from "../auth/token.js";
 import type { AuthRepository, AuthUser, PendingAccount, StoredUser } from "../auth/auth.types.js";
-import type { Expense, ExpenseInput, ExpenseRepository } from "./expenses.types.js";
+import type { Expense, ExpenseDetail, ExpenseRepository, ExpenseWrite } from "./expenses.types.js";
 import type { CreditCardRepository } from "../credit-cards/credit-cards.types.js";
 import { WalletsTestFixture } from "../wallets/wallets-test-fixture.js";
 
@@ -18,7 +18,7 @@ const SESSION_A = "a".repeat(43);
 const SESSION_B = "b".repeat(43);
 
 class MemoryExpenseRepository implements ExpenseRepository {
-  readonly items = new Map<string, Expense & { userId: string }>();
+  readonly items = new Map<string, ExpenseDetail & { userId: string }>();
   private readonly categories = new Map<string, { userId: string; name: string; nature: string }>([
     [CATEGORY_A, { userId: USER_A, name: "Lazer", nature: "expense" }],
     [CATEGORY_B, { userId: USER_B, name: "Lazer", nature: "expense" }],
@@ -28,7 +28,7 @@ class MemoryExpenseRepository implements ExpenseRepository {
   ]);
   private nextId = 1;
 
-  private isValidReference(userId: string, input: Required<ExpenseInput>): boolean {
+  private isValidReference(userId: string, input: ExpenseWrite): boolean {
     const category = this.categories.get(input.categoryId);
     if (!category || category.userId !== userId || category.nature !== "expense") return false;
     if (input.subcategoryId) {
@@ -42,17 +42,37 @@ class MemoryExpenseRepository implements ExpenseRepository {
     return [...this.items.values()]
       .filter((item) => item.userId === userId && (!from || item.date >= from) && (!to || item.date <= to))
       .sort((left, right) => right.date.localeCompare(left.date) || right.createdAt.localeCompare(left.createdAt))
-      .map(({ userId: _userId, ...item }) => item);
+      .map(({ userId: _userId, items: _items, ...item }) => item);
   }
 
-  async createExpense(userId: string, _walletId: string, input: Required<ExpenseInput>): Promise<Expense | null> {
+  async getExpense(userId: string, _walletId: string, expenseId: string): Promise<ExpenseDetail | null> {
+    const item = this.items.get(expenseId);
+    if (!item || item.userId !== userId) return null;
+    const { userId: _owner, ...result } = item;
+    return result;
+  }
+
+  async findExpenseIdByInvoiceAccessKey(_walletId: string, invoiceAccessKey: string): Promise<string | null> {
+    return [...this.items.values()].find((item) => item.invoiceAccessKey === invoiceAccessKey)?.id ?? null;
+  }
+
+  // Mirrors the unique index of PostgreSQL, so the route sees the same error the database raises.
+  private assertUniqueInvoiceKey(invoiceAccessKey: string | null | undefined, expenseId: string | null): void {
+    if (!invoiceAccessKey) return;
+    if ([...this.items.values()].some((item) => item.invoiceAccessKey === invoiceAccessKey && item.id !== expenseId)) {
+      throw Object.assign(new Error("duplicate key"), { code: "23505", constraint: "expenses_wallet_invoice_access_key_key" });
+    }
+  }
+
+  async createExpense(userId: string, _walletId: string, input: ExpenseWrite): Promise<ExpenseDetail | null> {
     if (!this.isValidReference(userId, input)) return null;
+    this.assertUniqueInvoiceKey(input.invoiceAccessKey, null);
     const id = `44444444-4444-4444-8444-${this.nextId.toString().padStart(12, "0")}`;
     this.nextId += 1;
     const category = this.categories.get(input.categoryId)!;
     const subcategory = input.subcategoryId ? this.subcategories.get(input.subcategoryId)! : null;
     const now = new Date().toISOString();
-    const item: Expense & { userId: string } = {
+    const item: ExpenseDetail & { userId: string } = {
       id,
       userId,
       amount: input.amount,
@@ -68,6 +88,9 @@ class MemoryExpenseRepository implements ExpenseRepository {
       creditCardId: null,
       creditCardStatementId: null,
       creditCardName: null,
+      invoiceAccessKey: input.invoiceAccessKey ?? null,
+      itemCount: input.items?.length ?? 0,
+      items: input.items ?? [],
       createdAt: now,
       updatedAt: now,
     };
@@ -76,9 +99,11 @@ class MemoryExpenseRepository implements ExpenseRepository {
     return result;
   }
 
-  async updateExpense(userId: string, _walletId: string, expenseId: string, input: Required<ExpenseInput>): Promise<Expense | null> {
+  async updateExpense(userId: string, _walletId: string, expenseId: string, input: ExpenseWrite): Promise<ExpenseDetail | null> {
     const previous = this.items.get(expenseId);
     if (!previous || previous.userId !== userId || !this.isValidReference(userId, input)) return null;
+    this.assertUniqueInvoiceKey(input.invoiceAccessKey, expenseId);
+    const items = input.items ?? previous.items;
     const category = this.categories.get(input.categoryId)!;
     const subcategory = input.subcategoryId ? this.subcategories.get(input.subcategoryId)! : null;
     const updated = {
@@ -96,6 +121,9 @@ class MemoryExpenseRepository implements ExpenseRepository {
       creditCardId: null,
       creditCardStatementId: null,
       creditCardName: null,
+      invoiceAccessKey: input.invoiceAccessKey === undefined ? previous.invoiceAccessKey : input.invoiceAccessKey,
+      itemCount: items.length,
+      items,
       updatedAt: new Date().toISOString(),
     };
     this.items.set(expenseId, updated);
@@ -284,5 +312,142 @@ test("the description check tells the form whether an expense reads like a card 
   assert.equal((await check({ description: "x".repeat(501) })).statusCode, 400);
   assert.equal((await check({ description: "pgto fatura", amount: "10" })).statusCode, 400);
   assert.equal(repository.items.size, 0);
+  await app.close();
+});
+
+// Synthetic access keys (fictitious CNPJ) with valid check digits.
+const INVOICE_KEY = "35261211222333000181650010000000011000079199";
+const OTHER_INVOICE_KEY = "35261211222333000181650010000000021000158380";
+const invoiceItems = [
+  { description: "Arroz 5kg", quantity: "1", unit: "UN", unitAmount: "27.9", totalAmount: "27.90" },
+  { description: "Banana prata", quantity: "1.235", unit: "KG", unitAmount: "6.99", totalAmount: "8.63" },
+];
+
+test("an expense keeps the invoice items in order and the access key, and shows them in its detail", async () => {
+  const { app } = createTestApp();
+  const created = await app.inject({
+    method: "POST", url: "/expenses", headers: { cookie: authCookie() },
+    payload: { ...validPayload, amount: "36.53", invoiceAccessKey: INVOICE_KEY, items: invoiceItems },
+  });
+  assert.equal(created.statusCode, 201);
+  assert.equal(created.json().invoiceAccessKey, INVOICE_KEY);
+  assert.equal(created.json().itemCount, 2);
+  assert.deepEqual(created.json().items, invoiceItems);
+  const expenseId = created.json().id as string;
+
+  const detail = await app.inject({ method: "GET", url: `/expenses/${expenseId}`, headers: { cookie: authCookie() } });
+  assert.equal(detail.statusCode, 200);
+  assert.deepEqual(detail.json().items.map((item: { description: string }) => item.description), ["Arroz 5kg", "Banana prata"]);
+  assert.equal(detail.json().invoiceAccessKey, INVOICE_KEY);
+
+  const list = await app.inject({ method: "GET", url: "/expenses", headers: { cookie: authCookie() } });
+  assert.equal(list.json().items[0].itemCount, 2);
+  assert.equal(list.json().items[0].invoiceAccessKey, INVOICE_KEY);
+  assert.equal(list.json().items[0].items, undefined);
+
+  assert.equal((await app.inject({ method: "GET", url: `/expenses/${expenseId}` })).statusCode, 401);
+  assert.equal((await app.inject({ method: "GET", url: `/expenses/${expenseId}`, headers: { cookie: authCookie(SESSION_B) } })).statusCode, 404);
+  assert.equal((await app.inject({ method: "GET", url: "/expenses/not-an-id", headers: { cookie: authCookie() } })).statusCode, 400);
+
+  // A plain expense keeps working and reports no invoice.
+  const plain = await app.inject({ method: "POST", url: "/expenses", headers: { cookie: authCookie() }, payload: validPayload });
+  assert.equal(plain.json().invoiceAccessKey, null);
+  assert.equal(plain.json().itemCount, 0);
+  assert.deepEqual(plain.json().items, []);
+  await app.close();
+});
+
+test("the same invoice cannot be launched twice in a wallet, and the answer points at the existing expense", async () => {
+  const { app } = createTestApp();
+  const create = (payload: object) => app.inject({ method: "POST", url: "/expenses", headers: { cookie: authCookie() }, payload });
+  const first = await create({ ...validPayload, invoiceAccessKey: INVOICE_KEY });
+  assert.equal(first.statusCode, 201);
+
+  const duplicate = await create({ ...validPayload, invoiceAccessKey: INVOICE_KEY });
+  assert.equal(duplicate.statusCode, 409);
+  assert.deepEqual(duplicate.json(), {
+    message: "Esta nota fiscal já foi lançada nesta carteira.",
+    existingExpenseId: first.json().id,
+  });
+
+  // Moving another expense onto a key already in use is refused the same way.
+  const second = await create({ ...validPayload, invoiceAccessKey: OTHER_INVOICE_KEY });
+  const moved = await app.inject({
+    method: "PUT", url: `/expenses/${second.json().id}`, headers: { cookie: authCookie() },
+    payload: { ...validPayload, invoiceAccessKey: INVOICE_KEY },
+  });
+  assert.equal(moved.statusCode, 409);
+  assert.equal(moved.json().existingExpenseId, first.json().id);
+  await app.close();
+});
+
+test("editing without the invoice fields keeps them, and sending them replaces or clears them", async () => {
+  const { app } = createTestApp();
+  const created = await app.inject({
+    method: "POST", url: "/expenses", headers: { cookie: authCookie() },
+    payload: { ...validPayload, invoiceAccessKey: INVOICE_KEY, items: invoiceItems },
+  });
+  const url = `/expenses/${created.json().id}`;
+  const put = (payload: object) => app.inject({ method: "PUT", url, headers: { cookie: authCookie() }, payload });
+
+  // Older Web and app versions edit without knowing about invoices and must not erase them.
+  const kept = await put({ ...validPayload, description: "Mercado do mês" });
+  assert.equal(kept.statusCode, 200);
+  assert.equal(kept.json().invoiceAccessKey, INVOICE_KEY);
+  assert.deepEqual(kept.json().items, invoiceItems);
+
+  const replaced = await put({ ...validPayload, items: [invoiceItems[1]] });
+  assert.deepEqual(replaced.json().items, [invoiceItems[1]]);
+  assert.equal(replaced.json().itemCount, 1);
+
+  const cleared = await put({ ...validPayload, invoiceAccessKey: null, items: [] });
+  assert.equal(cleared.json().invoiceAccessKey, null);
+  assert.deepEqual(cleared.json().items, []);
+  await app.close();
+});
+
+test("invalid access keys and items are refused with a message in Portuguese", async () => {
+  const { app, repository } = createTestApp();
+  const create = (payload: object) => app.inject({ method: "POST", url: "/expenses", headers: { cookie: authCookie() }, payload });
+  const item = invoiceItems[0]!;
+
+  const wrongCheckDigit = await create({ ...validPayload, invoiceAccessKey: `${INVOICE_KEY.slice(0, 43)}0` });
+  assert.equal(wrongCheckDigit.statusCode, 400);
+  assert.equal(wrongCheckDigit.json().message, "A chave de acesso da nota fiscal é inválida.");
+  assert.equal((await create({ ...validPayload, invoiceAccessKey: INVOICE_KEY.slice(1) })).statusCode, 400);
+
+  const cases: Array<[object, string | null]> = [
+    [{ ...item, description: "   " }, "A descrição do item 1 é obrigatória e deve ter até 500 caracteres."],
+    [{ ...item, quantity: "0" }, "A quantidade do item 1 deve ser positiva e ter no máximo quatro casas decimais."],
+    [{ ...item, quantity: "0.0000" }, "A quantidade do item 1 deve ser positiva e ter no máximo quatro casas decimais."],
+    [{ ...item, quantity: "1.23456" }, "A quantidade do item 1 deve ser positiva e ter no máximo quatro casas decimais."],
+    [{ ...item, quantity: "-1" }, "A quantidade do item 1 deve ser positiva e ter no máximo quatro casas decimais."],
+    [{ ...item, unit: "UNIDADE-MUITO-LONGA" }, null],
+    [{ ...item, unitAmount: "1.12345678901" }, "O valor unitário do item 1 é inválido."],
+    [{ ...item, unitAmount: "-1" }, "O valor unitário do item 1 é inválido."],
+    [{ ...item, totalAmount: "1.234" }, "O valor total do item 1 deve ter no máximo duas casas decimais."],
+    [{ ...item, code: "123" }, "Os dados enviados são inválidos."],
+    [{ description: "Sem valores" }, null],
+  ];
+  for (const [invalidItem, message] of cases) {
+    const response = await create({ ...validPayload, items: [item, invalidItem].slice(1) });
+    assert.equal(response.statusCode, 400, JSON.stringify(invalidItem));
+    if (message) assert.equal(response.json().message, message, JSON.stringify(invalidItem));
+  }
+  // The position in the message is the item's place in the invoice.
+  const second = await create({ ...validPayload, items: [item, { ...item, quantity: "0" }] });
+  assert.equal(second.json().message, "A quantidade do item 2 deve ser positiva e ter no máximo quatro casas decimais.");
+
+  const tooMany = await create({ ...validPayload, items: Array.from({ length: 991 }, () => item) });
+  assert.equal(tooMany.statusCode, 400);
+  const limit = await create({ ...validPayload, items: Array.from({ length: 990 }, () => item) });
+  assert.equal(limit.statusCode, 201);
+  assert.equal(limit.json().itemCount, 990);
+
+  // Free items and units are allowed; the unit is trimmed and optional.
+  const free = await create({ ...validPayload, items: [{ ...item, unit: "  kg ", unitAmount: "0", totalAmount: "0" }, { ...item, unit: null }] });
+  assert.equal(free.statusCode, 201);
+  assert.deepEqual(free.json().items.map((entry: { unit: string | null }) => entry.unit), ["kg", null]);
+  assert.equal(repository.items.size, 2);
   await app.close();
 });
