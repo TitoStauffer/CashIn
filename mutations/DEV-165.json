@@ -224,6 +224,34 @@
         "src/financial-imports/postgres-statement-payment-by-amount.integration.test.ts"
       ],
       "timeoutSeconds": 300
+    },
+    {
+      "id": "repeat-of-offered-line-becomes-transfer",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (item.recordHash && offered.has(item.recordHash)) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "offered-line-identity-is-kept",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "if (exact.length > 0 && item.recordHash) offered.add(item.recordHash);",
+      "replace": "void offered;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
     }
   ]
 }

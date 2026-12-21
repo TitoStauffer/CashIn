@@ -3,6 +3,7 @@ import test from "node:test";
 import type { QueryResultRow } from "pg";
 import type { QueryExecutor } from "../database.js";
 import type { ParsedFinancialImportItem } from "./financial-imports.types.js";
+import { markInFileDuplicates } from "./postgres-financial-imports.duplicates.js";
 import { AMBIGUOUS_AMOUNT_MESSAGE, suggestStatementPaymentsByAmount } from "./postgres-statement-payment-by-amount.js";
 
 // DEV-165. The fake executor stands in for the candidate query of the reconciliation by description: it returns
@@ -98,6 +99,21 @@ test("a statement is offered to one line only, and not again after the reconcili
     line(2, "-1234.56"),
   ]);
   assert.equal(afterDescription[1]!.type, "expense");
+});
+
+test("a repeat of an offered line in the same file stays a possible duplicate of it", async () => {
+  const { executor } = executorWith([nubank]);
+  const twin = { recordHash: "same-identity" };
+
+  const items = markInFileDuplicates(await suggestStatementPaymentsByAmount(executor, walletId, [
+    line(1, "-1234.56", twin),
+    line(2, "-1234.56", twin),
+  ]));
+
+  assert.deepEqual(items.map((item) => [item.type, item.creditCardStatementId ?? null]), [["transfer", "s1"], ["transfer", null]]);
+  assert.equal(items[0]!.validationStatus, "uncategorized");
+  assert.equal(items[1]!.validationStatus, "duplicate");
+  assert.equal(items[1]!.duplicateOverrideAllowed, true);
 });
 
 test("lines that are not ordinary outgoing expenses are left alone", async () => {

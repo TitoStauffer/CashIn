@@ -46,11 +46,19 @@ export async function suggestStatementPaymentsByAmount(
 ): Promise<ParsedFinancialImportItem[]> {
   // A statement already suggested to a line, by description or by amount, is paid once: it is not offered again.
   const claimed = new Set(items.flatMap((item) => item.creditCardStatementId ? [item.creditCardStatementId] : []));
+  // The identities of the lines offered as a payment. A repeat of one of them in the same file becomes a transfer too,
+  // so its identity still equals the first one's and the in-file duplicate check, which runs next, flags it; left an
+  // expense, it would carry another fingerprint and lose that signal.
+  const offered = new Set<string>();
   const candidatesByDate = new Map<string, BankPaymentCandidate[]>();
   const suggested: ParsedFinancialImportItem[] = [];
   for (const item of items) {
     if (!mayBeUnnamedStatementPayment(item)) {
       suggested.push(item);
+      continue;
+    }
+    if (item.recordHash && offered.has(item.recordHash)) {
+      suggested.push(asStatementPayment(item, null, "uncategorized", null));
       continue;
     }
     let candidates = candidatesByDate.get(item.date!);
@@ -62,6 +70,7 @@ export async function suggestStatementPaymentsByAmount(
     const exact = candidates.filter((candidate) => (
       !claimed.has(candidate.statementId) && moneyToCents(candidate.outstandingAmount) === paid
     ));
+    if (exact.length > 0 && item.recordHash) offered.add(item.recordHash);
     if (exact.length === 1) {
       claimed.add(exact[0]!.statementId);
       suggested.push(asStatementPayment(item, exact[0]!.statementId, "uncategorized", amountSuggestionMessage(exact[0]!)));
