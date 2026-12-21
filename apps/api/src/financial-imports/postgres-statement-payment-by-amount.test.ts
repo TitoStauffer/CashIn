@@ -4,7 +4,7 @@ import type { QueryResultRow } from "pg";
 import type { QueryExecutor } from "../database.js";
 import type { ParsedFinancialImportItem } from "./financial-imports.types.js";
 import { markInFileDuplicates } from "./postgres-financial-imports.duplicates.js";
-import { AMBIGUOUS_AMOUNT_MESSAGE, suggestStatementPaymentsByAmount } from "./postgres-statement-payment-by-amount.js";
+import { AMBIGUOUS_AMOUNT_MESSAGE, reconcileBankStatementLines, suggestStatementPaymentsByAmount } from "./postgres-statement-payment-by-amount.js";
 
 // DEV-165. The fake executor stands in for the candidate query of the reconciliation by description: it returns
 // the open statements the database would find near the line's date, so these cases cover the suggestion rules
@@ -149,4 +149,27 @@ test("the candidates are read once per date, for the wallet and around the line'
   ]);
 
   assert.deepEqual(calls.map((values) => values.slice(0, 2)), [[walletId, "2026-10-20"], [walletId, "2026-10-21"]]);
+});
+
+test("the preview reads the open statements of a date once, for the description and for the amount", async () => {
+  const statementQueries: Array<readonly unknown[]> = [];
+  const executor: QueryExecutor = {
+    query: async <Row extends QueryResultRow>(queryText: string, values: readonly unknown[] = []) => {
+      if (!queryText.includes("FROM credit_card_statements AS statement")) return { rows: [] as Row[], rowCount: 0 };
+      statementQueries.push(values);
+      const rows = [{
+        statement_id: "s1", credit_card_id: "card-s1", credit_card_name: "Nubank",
+        closing_date: "2026-10-10", due_date: "2026-10-20", outstanding_amount: "1234.56",
+      }];
+      return { rows: rows as unknown as Row[], rowCount: rows.length };
+    },
+  };
+
+  const items = await reconcileBankStatementLines(executor, walletId, [
+    line(1, "-50.00", { description: "PAGAMENTO CARTAO" }),
+    line(2, "-1234.56"),
+  ]);
+
+  assert.equal(statementQueries.length, 1);
+  assert.equal(items[1]!.creditCardStatementId, "s1");
 });

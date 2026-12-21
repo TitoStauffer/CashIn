@@ -43,6 +43,7 @@ export async function suggestStatementPaymentsByAmount(
   executor: QueryExecutor,
   walletId: string,
   items: ParsedFinancialImportItem[],
+  candidatesByDate = new Map<string, BankPaymentCandidate[]>(),
 ): Promise<ParsedFinancialImportItem[]> {
   // A statement already suggested to a line, by description or by amount, is paid once: it is not offered again.
   const claimed = new Set(items.flatMap((item) => item.creditCardStatementId ? [item.creditCardStatementId] : []));
@@ -50,7 +51,6 @@ export async function suggestStatementPaymentsByAmount(
   // so its identity still equals the first one's and the in-file duplicate check, which runs next, flags it; left an
   // expense, it would carry another fingerprint and lose that signal.
   const offered = new Set<string>();
-  const candidatesByDate = new Map<string, BankPaymentCandidate[]>();
   const suggested: ParsedFinancialImportItem[] = [];
   for (const item of items) {
     if (!mayBeUnnamedStatementPayment(item)) {
@@ -91,7 +91,9 @@ export async function reconcileBankStatementLines(
   walletId: string,
   items: ParsedFinancialImportItem[],
 ): Promise<ParsedFinancialImportItem[]> {
-  const byDescription = await reconcileBankPayments(executor, walletId, items);
+  // Both statement passes read the same open statements in the same transaction, so they share one cache per date.
+  const statementCandidates = new Map<string, BankPaymentCandidate[]>();
+  const byDescription = await reconcileBankPayments(executor, walletId, items, statementCandidates);
   const withWalletTransfers = await reconcileWalletTransfers(executor, walletId, byDescription);
-  return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers);
+  return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers, statementCandidates);
 }

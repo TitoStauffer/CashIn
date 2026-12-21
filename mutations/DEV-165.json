@@ -215,7 +215,7 @@
       "id": "preview-suggests-by-amount",
       "package": "apps/api",
       "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
-      "find": "return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers);",
+      "find": "return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers, statementCandidates);",
       "replace": "return withWalletTransfers;",
       "command": [
         "npx",
@@ -245,6 +245,20 @@
       "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
       "find": "if (exact.length > 0 && item.recordHash) offered.add(item.recordHash);",
       "replace": "void offered;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-statement-payment-by-amount.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "statement-cache-shared-with-description",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-statement-payment-by-amount.ts",
+      "find": "return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers, statementCandidates);",
+      "replace": "return suggestStatementPaymentsByAmount(executor, walletId, withWalletTransfers);",
       "command": [
         "npx",
         "tsx",
