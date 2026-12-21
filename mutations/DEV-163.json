@@ -1,0 +1,41 @@
+{
+  "ticket": "DEV-163",
+  "mutations": [
+    {
+      "id": "diff-index-lines-are-normalized",
+      "package": "tools/github-reviewer",
+      "file": "tools/github-reviewer/src/agent-review-inputs.ts",
+      "find": "return normalizeDiffIndexLines(diff).split(/(?=^diff --git )/m)",
+      "replace": "return diff.split(/(?=^diff --git )/m)",
+      "command": ["npm", "run", "test:review-inputs"],
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "blob-ids-trimmed-to-shortest-abbreviation",
+      "package": "tools/github-reviewer",
+      "file": "tools/github-reviewer/src/agent-review-inputs.ts",
+      "find": "const SHORTEST_BLOB_ID_ABBREVIATION = 7;",
+      "replace": "const SHORTEST_BLOB_ID_ABBREVIATION = 8;",
+      "command": ["npm", "run", "test:review-inputs"],
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "only-header-index-lines-are-normalized",
+      "package": "tools/github-reviewer",
+      "file": "tools/github-reviewer/src/agent-review-inputs.ts",
+      "find": "const DIFF_INDEX_LINE = /^index ",
+      "replace": "const DIFF_INDEX_LINE = /index ",
+      "command": ["npm", "run", "test:review-inputs"],
+      "timeoutSeconds": 240
+    },
+    {
+      "id": "file-mode-is-kept",
+      "package": "tools/github-reviewer",
+      "file": "tools/github-reviewer/src/agent-review-inputs.ts",
+      "find": "(?=( [0-7]{6})?\\r?$)/gm",
+      "replace": "( [0-7]{6})?(?=\\r?$)/gm",
+      "command": ["npm", "run", "test:review-inputs"],
+      "timeoutSeconds": 240
+    }
+  ]
+}

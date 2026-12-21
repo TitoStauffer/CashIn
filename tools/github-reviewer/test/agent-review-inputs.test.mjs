@@ -5,6 +5,7 @@ import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { loadAgentReviewInputs, sanitizeAgentDiff, summarizeAgentChecks, summarizeCheckRunEvidence, summarizeNpmLockfile } from '../dist/agent-review-inputs.js';
 import { requestGitHubApiPages } from '../dist/github-api-client.js';
+import { computeAgentContextHash } from '../dist/agent-evidence.js';
 
 const headSha = 'a'.repeat(40);
 const baseSha = 'b'.repeat(40);
@@ -43,6 +44,7 @@ function createFetch({
   // Paths GitHub treats as over 1 MB: the JSON body comes with `encoding: none`, and only the raw
   // media type returns the content.
   largeFiles = new Set(),
+  diff = 'diff --git a/src/example.ts b/src/example.ts\n',
 } = {}) {
   return async (url, options = {}) => {
     const parsed = new URL(url);
@@ -51,7 +53,7 @@ function createFetch({
     let payload;
     let text = false;
     if (path.endsWith('/pulls/7') && options.headers?.Accept === 'application/vnd.github.v3.diff') {
-      payload = 'diff --git a/src/example.ts b/src/example.ts\n';
+      payload = typeof diff === 'function' ? diff() : diff;
       text = true;
     } else if (path.endsWith(`/commits/${headSha}/check-runs`)) {
       payload = { check_runs: [
@@ -264,6 +266,50 @@ test('replaces npm lockfile diff sections with verifiable metadata and keeps oth
   assert.doesNotMatch(sanitized, /sha512-xyz/);
   // Only a file named exactly package-lock.json is summarized.
   assert.match(sanitizeAgentDiff('diff --git a/docs/package-lock.json.md b/docs/package-lock.json.md\n+kept'), /\+kept/);
+});
+
+// DEV-163: GitHub serves the same pull request diff with 7- or 8-character blob ids.
+function diffWithBlobIds(before, after, line = '+export const value = 2;') {
+  return [
+    'diff --git a/src/example.ts b/src/example.ts',
+    `index ${before}..${after} 100644`,
+    '--- a/src/example.ts',
+    '+++ b/src/example.ts',
+    '@@ -1 +1 @@',
+    '-export const value = 1;',
+    line,
+    'diff --git a/src/added.ts b/src/added.ts',
+    'new file mode 100644',
+    `index 0000000${before.length > 7 ? '0' : ''}..${after}`,
+    '--- /dev/null',
+    '+++ b/src/added.ts',
+    '@@ -0,0 +1 @@',
+    '+export const added = true;',
+    '',
+  ].join('\n');
+}
+
+test('ignores how many characters GitHub uses to abbreviate the blob ids of a diff', () => {
+  const short = sanitizeAgentDiff(diffWithBlobIds('508ce88', 'e2806c0'));
+  const long = sanitizeAgentDiff(diffWithBlobIds('508ce88d', 'e2806c01'));
+
+  assert.equal(long, short);
+  assert.match(short, /^index 508ce88\.\.e2806c0 100644$/m);
+  assert.match(short, /^index 0000000\.\.e2806c0$/m);
+  assert.equal(sanitizeAgentDiff(diffWithBlobIds('508ce88d', 'e2806c01').replace(/\n/g, '\r\n')), short.replace(/\n/g, '\r\n'));
+  // A changed line, a different blob id or a hunk line that merely looks like a header still counts.
+  assert.notEqual(sanitizeAgentDiff(diffWithBlobIds('508ce88d', 'e2806c01', '+export const value = 3;')), short);
+  assert.notEqual(sanitizeAgentDiff(diffWithBlobIds('508ce88d', 'e2806c11')), short);
+  assert.match(sanitizeAgentDiff(diffWithBlobIds('508ce88', 'e2806c0', '+index 508ce88d..e2806c01')), /^\+index 508ce88d\.\.e2806c01$/m);
+});
+
+test('keeps the review context hash when only the blob id abbreviation of the diff changes', async () => {
+  const pullRequest = { title: 'Title', html_url: 'https://github.com/owner/repo/pull/7', body: '', head: { sha: headSha }, base: { ref: 'master', sha: baseSha } };
+  const served = [diffWithBlobIds('508ce88d', 'e2806c01'), diffWithBlobIds('508ce88', 'e2806c0')];
+  const load = async () => computeAgentContextHash('owner/repo', 7, pullRequest,
+    await loadAgentReviewInputs(createFetch({ diff: () => served.shift() }), 'owner/repo', 7, pullRequest, 'token'));
+
+  assert.equal(await load(), await load());
 });
 
 test('uses latest rerun results for summaries and exposes only current-SHA required checks', () => {

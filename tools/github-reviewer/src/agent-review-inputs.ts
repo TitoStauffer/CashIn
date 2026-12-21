@@ -158,8 +158,19 @@ async function loadChangedSourceFiles(
   return sourceFiles;
 }
 
+// GitHub abbreviates the blob ids of a diff's `index` line to 7 or 8 characters depending on
+// the request, for the same pull request and commit (DEV-163). Every abbreviation keeps the
+// shortest prefix, so trimming to it makes the review inputs and their hash stable.
+const SHORTEST_BLOB_ID_ABBREVIATION = 7;
+const DIFF_INDEX_LINE = /^index ([0-9a-f]{7,64})\.\.([0-9a-f]{7,64})(?=( [0-7]{6})?\r?$)/gm;
+
+export function normalizeDiffIndexLines(diff: string): string {
+  return diff.replace(DIFF_INDEX_LINE, (_line, before: string, after: string) =>
+    `index ${before.slice(0, SHORTEST_BLOB_ID_ABBREVIATION)}..${after.slice(0, SHORTEST_BLOB_ID_ABBREVIATION)}`);
+}
+
 export function sanitizeAgentDiff(diff: string): string {
-  return diff.split(/(?=^diff --git )/m).map((section) => {
+  return normalizeDiffIndexLines(diff).split(/(?=^diff --git )/m).map((section) => {
     const path = section.match(/^diff --git a\/.+ b\/(.+)$/m)?.[1]?.trim();
     if (!path) return section;
     const header = section.split(/\r?\n/, 1)[0];
