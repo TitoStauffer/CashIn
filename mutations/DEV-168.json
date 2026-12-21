@@ -1,0 +1,243 @@
+{
+  "ticket": "DEV-168",
+  "mutations": [
+    {
+      "id": "check-digit-low-remainders",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/invoice-access-key.ts",
+      "find": "const checkDigit = remainder < 2 ? 0 : 11 - remainder;",
+      "replace": "const checkDigit = remainder < 1 ? 0 : 11 - remainder;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/invoice-access-key.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "check-digit-weight-wrap",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/invoice-access-key.ts",
+      "find": "weight = weight === 9 ? 2 : weight + 1;",
+      "replace": "weight = weight === 8 ? 2 : weight + 1;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/invoice-access-key.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "access-key-validated",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "if (!isValidInvoiceAccessKey(value)) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "if (items.length > MAX_EXPENSE_ITEMS) {",
+      "replace": "if (items.length > MAX_EXPENSE_ITEMS + 1) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-quantity-not-zero",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "|| /^0(?:\\.0+)?$/.test(item.quantity)",
+      "replace": "|| false",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-quantity-four-decimals",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "(?:\\.\\d{1,4})?$/;",
+      "replace": "(?:\\.\\d{1,5})?$/;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-unit-trimmed",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "const unit = item.unit?.trim() || null;",
+      "replace": "const unit = item.unit ?? null;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-unit-amount-validated",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "if (!ITEM_UNIT_AMOUNT_PATTERN.test(item.unitAmount)) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-total-validated",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "if (!itemTotalAmountPattern.test(item.totalAmount)) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "duplicate-invoice-mapped",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "if (isInvoiceKeyConflict(error) && invoiceAccessKey) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "duplicate-points-at-existing",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.service.ts",
+      "find": "throw new DuplicateInvoiceError(await this.repository.findExpenseIdByInvoiceAccessKey(walletId, invoiceAccessKey));",
+      "replace": "throw new DuplicateInvoiceError(null);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "item-unknown-fields-refused",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/expenses.routes.ts",
+      "find": "if (hasUnexpected) return reply.code(400)",
+      "replace": "if (false) return reply.code(400)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/expenses.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "update-keeps-omitted-key",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/postgres-expenses.repository.ts",
+      "find": "input.invoiceAccessKey !== undefined, input.invoiceAccessKey ?? null,",
+      "replace": "true, input.invoiceAccessKey ?? null,",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/postgres-expenses.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "update-keeps-omitted-items",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/postgres-expenses.repository.ts",
+      "find": "if (updatedId && input.items !== undefined) {",
+      "replace": "if (updatedId) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/postgres-expenses.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "items-in-invoice-order",
+      "package": "apps/api",
+      "file": "apps/api/src/expenses/postgres-expenses.repository.ts",
+      "find": "       ORDER BY position`,",
+      "replace": "       ORDER BY description`,",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/postgres-expenses.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "invoice-key-unique-per-wallet",
+      "package": "apps/api",
+      "file": "apps/api/migrations/021_expense_invoice_items.sql",
+      "find": "CREATE UNIQUE INDEX expenses_wallet_invoice_access_key_key",
+      "replace": "CREATE INDEX expenses_wallet_invoice_access_key_key",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/postgres-expenses.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "items-bound-to-expense-wallet",
+      "package": "apps/api",
+      "file": "apps/api/migrations/021_expense_invoice_items.sql",
+      "find": "FOREIGN KEY (expense_id, wallet_id) REFERENCES expenses (id, wallet_id) ON DELETE CASCADE",
+      "replace": "FOREIGN KEY (expense_id) REFERENCES expenses (id) ON DELETE CASCADE",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/expenses/postgres-expenses.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}
