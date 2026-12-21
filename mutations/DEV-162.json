@@ -1,0 +1,117 @@
+{
+  "ticket": "DEV-162",
+  "mutations": [
+    {
+      "id": "date-tolerance-is-three-days",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "if (distance > MANUAL_EXPENSE_DATE_TOLERANCE_DAYS) continue;",
+      "replace": "if (distance > MANUAL_EXPENSE_DATE_TOLERANCE_DAYS + 1) continue;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "amount-must-match",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "if (expense.amount !== amount) continue;",
+      "replace": "if (false) continue;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "manual-expense-covers-one-purchase",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "available.splice(available.indexOf(closest), 1);",
+      "replace": "void available.indexOf(closest);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "released-purchase-is-not-flagged",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "if (item.recordHash && item.acceptedDuplicateFingerprint === item.recordHash) return item;",
+      "replace": "if (false) return item;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "flagged-purchase-keeps-its-match",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "return item.validationStatus !== \"duplicate\" || item.duplicateOverrideAllowed === true;",
+      "replace": "return item.validationStatus !== \"duplicate\";",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-expenses-of-the-same-card",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "AND statement.credit_card_id = $2",
+      "replace": "AND $2::uuid IS NOT NULL",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "imported-expenses-are-not-manual",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts",
+      "find": "WHERE item.resulting_expense_id = expense.id AND item.wallet_id = expense.wallet_id",
+      "replace": "WHERE false",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "confirmation-matches-every-pending-purchase",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-financial-imports.duplicates.ts",
+      "find": "manualMatchParticipants ?? checkedAgainstImports",
+      "replace": "checkedAgainstImports",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}

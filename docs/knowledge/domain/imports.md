@@ -1,7 +1,7 @@
 # Importação financeira OFX e CSV
 
 **Status:** importação OFX e CSV com regras por carteira (DEV-55), faturas de cartão (DEV-56), conciliação do pagamento da fatura na API (DEV-85) e na tela (DEV-57), transferências entre carteiras na API (DEV-88) e na tela (DEV-58) e segurança, permissões e rastreabilidade (DEV-59), com a garantia do log verificada na linha emitida (DEV-97)
-**Última revisão:** 15/11/2026
+**Última revisão:** 21/12/2026
 
 ## Fluxo definido
 
@@ -48,7 +48,8 @@ Sessões desfeitas não bloqueiam uma importação futura, pois somente itens ai
   - Compras viram despesas de natureza `credit_card` na fatura do item e só saem do saldo no pagamento.
   - Créditos viram linhas de `credit_card_statement_credits`, que abatem a fatura e nunca são receitas.
   - O vínculo com a compra original exige uma única correspondência inequívoca (mesmo cartão, descrição sem prefixo de estorno, data anterior ou igual e saldo estornável suficiente).
-- **Duplicidade:** é procurada só entre sessões do mesmo cartão. Bancárias só se comparam com bancárias.
+- **Duplicidade:** é procurada entre sessões do mesmo cartão e, desde a DEV-162, nas despesas lançadas à mão no mesmo cartão (item seguinte). Bancárias só se comparam com bancárias.
+- **Compra já lançada à mão (DEV-162):** cada compra da fatura também é comparada com as despesas do mesmo cartão (pela fatura vinculada) que não vieram de importação: mesmo valor e data a até 3 dias. A que bater é possível duplicidade, com a data da despesa manual na mensagem e a opção de importar mesmo assim. Uma despesa manual cobre no máximo uma compra, a primeira do arquivo com a data mais próxima. A confirmação reavalia lendo todas as compras que ainda podem entrar, inclusive as que a prévia marcou, para que uma despesa manual não passe para outra compra nesse momento. Sem a comparação, a compra entrava duas vezes no gasto, na categoria e no total da fatura.
 - **Desfazer:** remove compras, créditos e faturas que ficarem vazias. É bloqueado se algo foi alterado ou se uma fatura afetada foi paga.
 
 ## Conciliação do pagamento da fatura (DEV-85)
@@ -115,6 +116,7 @@ Sessões desfeitas não bloqueiam uma importação futura, pois somente itens ai
 - [`apps/api/src/financial-imports/postgres-financial-imports.repository.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.repository.ts)
 - [`apps/api/src/financial-imports/postgres-financial-imports.session.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.session.ts)
 - [`apps/api/src/financial-imports/postgres-financial-imports.duplicates.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.duplicates.ts)
+- [`apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts`](../../../apps/api/src/financial-imports/postgres-card-manual-expense-duplicates.ts)
 - [`apps/api/src/financial-imports/postgres-financial-imports.undo.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.undo.ts)
 - [`apps/api/src/financial-imports/postgres-financial-imports.columns.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.columns.ts)
 - [`apps/api/src/financial-imports/financial-imports.routes.ts`](../../../apps/api/src/financial-imports/financial-imports.routes.ts)
