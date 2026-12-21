@@ -320,7 +320,8 @@ describe('ExpensesPage card payment warning', () => {
 
     const warning = await screen.findByText(warningText)
     expect(warning).toHaveAttribute('role', 'note')
-    expect(warning).toHaveAttribute('aria-live', 'polite')
+    expect(warning.parentElement).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByTestId('expense-description-notices')).toHaveAttribute('aria-live', 'polite')
     expect(screen.getByRole('link', { name: 'Registrar pagamento da fatura' })).toHaveAttribute('href', '/credit-cards')
     expect(description).toHaveAccessibleDescription(warningText)
     expect(expensesApi.checkDescription).toHaveBeenCalledTimes(1)
@@ -330,6 +331,49 @@ describe('ExpensesPage card payment warning', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Registrar despesa' }))
     await waitFor(() => expect(expensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: '1500.00', description: 'Pagamento Nubank' })))
   })
+
+  it('keeps the live region in the page before the warning fills it in', async () => {
+    await openNewExpense()
+
+    expect(screen.getByTestId('expense-description-notices')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByTestId('expense-description-notices')).toBeEmptyDOMElement()
+  })
+
+  it('drops an earlier warning for the same description when a later check fails', async () => {
+    vi.mocked(expensesApi.checkDescription).mockResolvedValueOnce({ looksLikeCardPayment: true })
+    const description = await openNewExpense()
+    fireEvent.change(description, { target: { value: 'Pagamento Nubank' } })
+    await screen.findByText(warningText)
+
+    // A quick edit and back asks again about the same text; the earlier answer still matches it until this check fails.
+    vi.mocked(expensesApi.checkDescription).mockRejectedValueOnce(new Error('offline'))
+    fireEvent.change(description, { target: { value: 'Pagamento Nubank!' } })
+    fireEvent.change(description, { target: { value: 'Pagamento Nubank' } })
+
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByText(warningText)).not.toBeInTheDocument())
+  })
+
+  it('does not carry a warning to another wallet before that wallet answers', async () => {
+    const otherWallet = { id: 'wallet-family', name: 'Família', isPersonal: false, role: 'owner' as const }
+    vi.mocked(walletApi.list).mockResolvedValue({ items: [personalWallet, otherWallet] })
+    vi.mocked(expensesApi.checkDescription).mockResolvedValueOnce({ looksLikeCardPayment: true })
+    const description = await openNewExpense()
+    fireEvent.change(description, { target: { value: 'Pagamento Nubank' } })
+    await screen.findByText(warningText)
+
+    vi.mocked(expensesApi.checkDescription).mockReturnValue(new Promise(() => undefined))
+    await userEvent.setup().selectOptions(screen.getByRole('combobox', { name: /Carteira ativa/ }), 'wallet-family')
+
+    const field = screen.queryByLabelText(/Descrição/) ?? await openEditorAgain()
+    fireEvent.change(field, { target: { value: 'Pagamento Nubank' } })
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+  })
+
+  async function openEditorAgain() {
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Nova despesa/ }))
+    return screen.getByLabelText(/Descrição/)
+  }
 
   it('shows nothing when the API says the description is an ordinary expense', async () => {
     const description = await openNewExpense()

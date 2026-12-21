@@ -145,8 +145,8 @@
       "id": "web-warning-bound-to-current-description",
       "package": "apps/web",
       "file": "apps/web/src/expenses/ExpensesPage.tsx",
-      "find": "cardPaymentDescription === descriptionToCheck",
-      "replace": "cardPaymentDescription !== null",
+      "find": "cardPaymentCheck.description === descriptionToCheck",
+      "replace": "cardPaymentCheck.description !== null",
       "command": [
         "npx",
         "vitest",
@@ -191,6 +191,48 @@
         "npx",
         "jest",
         "src/expenses/ExpenseForm.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-warning-bound-to-wallet",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "cardPaymentCheck?.walletId === activeWalletId && ",
+      "replace": "cardPaymentCheck !== null && ",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-failed-check-drops-warning",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "if (!checkController.signal.aborted) setCardPaymentCheck(null)",
+      "replace": "void checkController",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "web-live-region-persists",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "<div aria-live=\"polite\" data-testid=\"expense-description-notices\">",
+      "replace": "<div data-testid=\"expense-description-notices\">",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
       ],
       "timeoutSeconds": 300
     }
