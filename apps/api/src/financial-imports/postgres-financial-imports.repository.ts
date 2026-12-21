@@ -7,7 +7,6 @@ import {
   attachTransferOptions,
   importWalletTransfers,
   RECONCILE_TRANSFER_MESSAGE,
-  reconcileWalletTransfers,
   undoWalletTransfers,
 } from "./postgres-wallet-transfer-reconciliation.js";
 import {
@@ -15,7 +14,6 @@ import {
   assertReconcilableStatement,
   attachStatementCandidates,
   importBankPayments,
-  reconcileBankPayments,
   SELECT_STATEMENT_MESSAGE,
   undoBankPayments,
 } from "./postgres-bank-payment-reconciliation.js";
@@ -71,6 +69,7 @@ import {
   sessionCard,
 } from "./postgres-financial-imports.session.js";
 import type { ImportItemRow, ImportSessionRow } from "./postgres-financial-imports.session.js";
+import { reconcileBankStatementLines } from "./postgres-statement-payment-by-amount.js";
 import {
   markCurrentSessionDuplicates,
   markInFileDuplicates,
@@ -213,11 +212,7 @@ export class PostgresFinancialImportsRepository implements FinancialImportReposi
       // expense the parser suggested, miss the payment already imported and reduce the cash twice.
       const reconciledItems = creditCardId
         ? validatedItems
-        : await reconcileWalletTransfers(
-          transaction,
-          walletId,
-          await reconcileBankPayments(transaction, walletId, validatedItems),
-        );
+        : await reconcileBankStatementLines(transaction, walletId, validatedItems);
       const itemsWithFileDuplicates = markInFileDuplicates(reconciledItems);
       const itemsWithHistoryDuplicates = await markPreviouslyImportedDuplicates(
         transaction,

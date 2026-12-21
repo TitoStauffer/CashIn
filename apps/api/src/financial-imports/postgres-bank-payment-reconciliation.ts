@@ -28,7 +28,7 @@ function toCents(value: string): bigint {
 
 // Changing the type changes the item's identity, so the fingerprint is recalculated with the fields
 // that will be persisted. Otherwise a later import of the same line would not be seen as duplicate.
-function asStatementPayment(
+export function asStatementPayment(
   item: ParsedFinancialImportItem,
   creditCardStatementId: string | null,
   validationStatus: "valid" | "uncategorized",
@@ -140,13 +140,15 @@ export function reconciliationMessage(candidateCount: number): string {
 }
 
 // Attaches candidates and a suggestion to every outgoing transfer of a bank statement preview.
+// `candidatesByDate` caches the open statements per date; the preview shares it with the suggestion by amount
+// (DEV-165), which looks at the same statements inside the same transaction.
 export async function reconcileBankPayments(
   executor: QueryExecutor,
   walletId: string,
   items: ParsedFinancialImportItem[],
+  candidatesByDate = new Map<string, BankPaymentCandidate[]>(),
 ): Promise<ParsedFinancialImportItem[]> {
   const reconciled: ParsedFinancialImportItem[] = [];
-  const candidatesByDate = new Map<string, BankPaymentCandidate[]>();
   // An open statement is paid once, so it is suggested to at most one line of the preview. Two
   // outflows of the same amount on the same date would otherwise both be suggested the same
   // statement and both arrive at the confirmation as valid, where the second one is refused.
