@@ -1,0 +1,233 @@
+{
+  "ticket": "DEV-164",
+  "mutations": [
+    {
+      "id": "date-tolerance-is-three-days",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/manual-record-matching.ts",
+      "find": "if (distance > MANUAL_RECORD_DATE_TOLERANCE_DAYS) continue;",
+      "replace": "if (distance > MANUAL_RECORD_DATE_TOLERANCE_DAYS + 1) continue;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "amount-must-match",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/manual-record-matching.ts",
+      "find": "if (record.amount !== amount) continue;",
+      "replace": "if (false) continue;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "closest-record-wins",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/manual-record-matching.ts",
+      "find": "if (!closest || distance < daysBetween(closest.date, line.date)) closest = record;",
+      "replace": "if (!closest) closest = record;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "one-record-per-line",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/manual-record-matching.ts",
+      "find": "available.splice(available.indexOf(closest), 1);",
+      "replace": "void available;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts",
+        "src/financial-imports/postgres-card-manual-expense-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "lines-matched-in-file-order",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/manual-record-matching.ts",
+      "find": "[...lines].sort((left, right) => left.sequence - right.sequence)",
+      "replace": "[...lines]",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-outgoing-lines",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (!item.date || !item.signedAmount?.startsWith(\"-\")) return false;",
+      "replace": "if (!item.date || !item.signedAmount) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "wallet-transfer-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (item.walletTransferId || item.transferCounterpartWalletId) return false;",
+      "replace": "if (item.transferCounterpartWalletId) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "counterpart-wallet-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (item.walletTransferId || item.transferCounterpartWalletId) return false;",
+      "replace": "if (item.walletTransferId) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "invalid-line-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (item.validationStatus === \"invalid\") return false;",
+      "replace": "if (false) return false;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "confirmed-reimport-left-out",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "return item.validationStatus !== \"duplicate\" || item.duplicateOverrideAllowed === true;",
+      "replace": "return true;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "released-line-stays-importable",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (item.recordHash && item.acceptedDuplicateFingerprint === item.recordHash) return item;",
+      "replace": "if (false) return item;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "earlier-reason-is-kept",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "if (!payment || item.validationStatus === \"duplicate\" || item.validationStatus === \"invalid\") return item;",
+      "replace": "if (!payment) return item;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-manual-payments",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "AND payment.source = 'manual'",
+      "replace": "AND true",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "only-payments-of-the-wallet",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-manual-statement-payment-duplicates.ts",
+      "find": "WHERE payment.wallet_id = $1",
+      "replace": "WHERE payment.wallet_id = payment.wallet_id",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "bank-import-compares-manual-payments",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-financial-imports.duplicates.ts",
+      "find": ": markManualStatementPaymentDuplicates(executor, walletId, checkedAgainstImports, participants);",
+      "replace": ": checkedAgainstImports;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "confirmation-reads-transfer-lines",
+      "package": "apps/api",
+      "file": "apps/api/src/financial-imports/postgres-financial-imports.duplicates.ts",
+      "find": "AND type IN ('expense', 'transfer')",
+      "replace": "AND type = 'expense'",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/financial-imports/postgres-manual-statement-payment-duplicates.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}
