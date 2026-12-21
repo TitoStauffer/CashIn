@@ -11,6 +11,7 @@ import type {
   FinancialImportItemType,
   ParsedFinancialImportItem,
 } from "./financial-imports.types.js";
+import { markManualCardExpenseDuplicates, type ManualMatchParticipant } from "./postgres-card-manual-expense-duplicates.js";
 import { chunks, dateValue } from "./postgres-financial-imports.shared.js";
 
 // Duplicate detection for an import: inside the file being previewed, against what the wallet has
@@ -67,7 +68,23 @@ export function duplicateIdentityHashes(item: ParsedFinancialImportItem, isCardI
   });
 }
 
+// What the wallet already holds: earlier imports and, for a card statement, the purchases typed in by hand on
+// that card (DEV-162). The import history runs first, so a line it already flags is not offered to a manual expense.
 export async function markPreviouslyImportedDuplicates(
+  executor: QueryExecutor,
+  walletId: string,
+  items: ParsedFinancialImportItem[],
+  sourceMetadata: Record<string, string>,
+  creditCardId: string | null,
+  manualMatchParticipants?: ManualMatchParticipant[],
+): Promise<ParsedFinancialImportItem[]> {
+  const checkedAgainstImports = await markImportHistoryDuplicates(executor, walletId, items, sourceMetadata, creditCardId);
+  return creditCardId
+    ? markManualCardExpenseDuplicates(executor, walletId, creditCardId, checkedAgainstImports, manualMatchParticipants ?? checkedAgainstImports)
+    : checkedAgainstImports;
+}
+
+async function markImportHistoryDuplicates(
   executor: QueryExecutor,
   walletId: string,
   items: ParsedFinancialImportItem[],
@@ -231,12 +248,38 @@ export async function markCurrentSessionDuplicates(
     };
   });
   const inFileChecked = markInFileDuplicates(candidates);
+  const creditCardId = session.rows[0]?.credit_card_id ?? null;
+  // Only valid lines are revalidated, but a manual expense may be held by a purchase the preview flagged or one
+  // still without a category. The matching reads every purchase that can still be imported, as the preview did.
+  const manualMatchParticipants = creditCardId
+    ? (await executor.query<{
+      sequence: number;
+      type: FinancialImportItemType;
+      transaction_date: string | Date | null;
+      signed_amount: string | null;
+      validation_status: FinancialImportItemStatus;
+      duplicate_override_allowed: boolean;
+    }>(
+      `SELECT sequence, type, transaction_date, signed_amount::text, validation_status, duplicate_override_allowed
+       FROM import_items
+       WHERE import_session_id = $1 AND wallet_id = $2 AND type = 'expense'`,
+      [importId, walletId],
+    )).rows.map((row): ManualMatchParticipant => ({
+      sequence: row.sequence,
+      type: row.type,
+      date: row.transaction_date === null ? null : dateValue(row.transaction_date),
+      signedAmount: row.signed_amount === null ? null : normalizeSignedAmount(row.signed_amount),
+      validationStatus: row.validation_status,
+      duplicateOverrideAllowed: row.duplicate_override_allowed,
+    }))
+    : undefined;
   const marked = await markPreviouslyImportedDuplicates(
     executor,
     walletId,
     inFileChecked,
     session.rows[0]?.source_metadata ?? {},
-    session.rows[0]?.credit_card_id ?? null,
+    creditCardId,
+    manualMatchParticipants,
   );
   let duplicateCount = 0;
   for (let index = 0; index < marked.length; index += 1) {
