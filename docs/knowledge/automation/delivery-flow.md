@@ -1,7 +1,7 @@
 # Fluxo de entrega
 
 **Status:** ativo
-**Última revisão:** 17/11/2026
+**Última revisão:** 21/12/2026
 
 ## Sequência real
 
@@ -70,6 +70,7 @@ flowchart LR
 - O cache de pacotes npm é reutilizado entre jobs compatíveis; cada job continua executando instalação limpa e checkout confiável.
 - A rodada termina antes de uma repetição no mesmo grupo; os checkouts deixam `ref` sem configuração explícita para preservar a ref confiável do evento e o SHA imutável associado. O despacho manual continua restrito à `master`; mudanças no HEAD do PR continuam invalidando resultados antigos.
 - O contexto dos agentes carrega cada arquivo alterado inteiro, até 32 arquivos e 500 KB. A exceção são artefatos gerados: fixtures codificadas e, desde a [DEV-152](https://titostauffer.atlassian.net/browse/DEV-152), `package-lock.json`, que chega como resumo determinístico (tamanho, SHA-256, pacotes por host de `resolved`, pacotes fora de `https://registry.npmjs.org/` e sem `integrity`). O lockfile do app Expo passava sozinho do teto. Todo valor do lockfile entra no resumo como string JSON citada e limitada, para que um lockfile forjado não escreva um resumo limpo próprio. Que o lockfile bate com o `package.json` é garantido pelo `npm ci` de cada job do CI que instala aquele pacote, não pelo modelo; o `apps/mobile` ganha o seu job na DEV-141. Detalhes em `tools/github-reviewer/README.md`.
+- O diff do PR entra no contexto com a linha `index` reduzida a 7 caracteres por hash, mantendo o modo do arquivo. Para o mesmo PR e o mesmo SHA, o GitHub devolve os hashes abreviados com 7 ou 8 caracteres, alternando entre requisições. Sem essa normalização, a conferência de que as entradas não mudaram durante a avaliação recusava a revisão sem que nada tivesse mudado ([DEV-163](https://titostauffer.atlassian.net/browse/DEV-163)).
 - Edições só de checkboxes não recuperam CI; título ou conteúdo substantivo alterado mantém a recuperação.
 - O job `Recover CI after metadata edit` executa **sempre que a validação de metadados passa** — ele mantém `needs: pr-title`, então segue pulado quando título ou branch reprovam — e decide internamente (DEV-110). O portão do ator saiu do nível do job e virou condição de passo, então a recuperação continua restrita às edições humanas substantivas, e cada edição publica uma conclusão que **reflete uma avaliação**, em vez de um `skipped` que não diz nada sobre o head.
 - **Como o check desse job se comporta, medido na API e não inferido:** job pulado por `if` de nível de job **publica** check run, com conclusão `skipped` — check run `128994959193`, head `636e262`. As conclusões **coexistem** na mesma SHA: nesse mesmo head, `128991498373` com `failure` às 05:09:34Z e `128994959193` com `skipped` às 05:21:11Z, mesmo nome. E o workflow `PR title` roda em `pull_request_target`, cujo `head_sha` é o topo da `master` no momento, não o head do PR, então execuções seguintes publicam em SHAs diferentes conforme a `master` anda. Consequência: o que elimina um vermelho obsoleto é parar de produzi-lo, não uma conclusão posterior apagando a anterior.
