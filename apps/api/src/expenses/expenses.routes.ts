@@ -3,9 +3,12 @@ import { ExpenseError } from "./expenses.errors.js";
 import type { ExpensesService } from "./expenses.service.js";
 import type { ExpenseInput } from "./expenses.types.js";
 import { MONEY_AMOUNT_PATTERN } from "../shared/money.js";
+import { looksLikePaymentOfWalletCard } from "../credit-cards/card-payment-description.js";
 
 interface RouteOptions {
   expensesService: ExpensesService;
+  // The nicknames of the active wallet's cards, so "Pagamento Nubank" is recognized as paying the card called "Nubank".
+  cardNicknames: (walletId: string) => Promise<string[]>;
 }
 
 interface ExpenseParams {
@@ -91,6 +94,29 @@ export function registerExpenseRoutes(app: FastifyInstance, options: RouteOption
       } catch (error) {
         return sendExpenseError(error, reply);
       }
+    },
+  );
+
+  // Tells the expense form, before saving, whether a description reads like a credit card payment, so it can warn that
+  // the statement would be counted twice (its purchases and the payment). Advisory only: the expense is never refused.
+  // POST keeps the description out of URLs and access logs.
+  app.post<{ Body: { description: string } }>(
+    "/expenses/description-check",
+    {
+      preHandler: [app.authenticate, app.resolveWalletContext],
+      preValidation: rejectUnexpectedProperties(["description"]),
+      schema: {
+        body: {
+          type: "object",
+          required: ["description"],
+          additionalProperties: false,
+          properties: { description: { type: "string", maxLength: 500 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const cardNicknames = await options.cardNicknames(request.currentWalletId!);
+      return reply.code(200).send({ looksLikeCardPayment: looksLikePaymentOfWalletCard(request.body.description, cardNicknames) });
     },
   );
 

@@ -5,6 +5,7 @@ import type { Database, QueryExecutor } from "../database.js";
 import { hashToken } from "../auth/token.js";
 import type { AuthRepository, AuthUser, PendingAccount, StoredUser } from "../auth/auth.types.js";
 import type { Expense, ExpenseInput, ExpenseRepository } from "./expenses.types.js";
+import type { CreditCardRepository } from "../credit-cards/credit-cards.types.js";
 import { WalletsTestFixture } from "../wallets/wallets-test-fixture.js";
 
 const USER_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -135,11 +136,19 @@ class SessionAuthRepository implements AuthRepository {
   async deleteSession(tokenHash: string): Promise<void> { this.sessions.delete(tokenHash); }
 }
 
+// Only user A's wallet (its id is the user id in WalletsTestFixture) has a card, called "Nubank Roxinho".
+const cardsByWallet = new Map([[USER_A, [{ id: "c1", nickname: "Nubank Roxinho", closingDay: 1, dueDay: 10, isActive: true }]]]);
+const creditCardRepository = {
+  list: async (walletId: string) => cardsByWallet.get(walletId) ?? [],
+} as unknown as CreditCardRepository;
+
 function createTestApp(repository = new MemoryExpenseRepository()) {
   const executor: QueryExecutor = { query: async <Row>() => ({ rows: [] as Row[], rowCount: 0 }) };
   const database: Database = { ...executor, transaction: async (work) => work(executor) };
   return {
-    app: createApp(database, { authRepository: new SessionAuthRepository(), expenseRepository: repository, walletRepository: new WalletsTestFixture() }),
+    app: createApp(database, {
+      authRepository: new SessionAuthRepository(), expenseRepository: repository, walletRepository: new WalletsTestFixture(), creditCardRepository,
+    }),
     repository,
   };
 }
@@ -250,5 +259,30 @@ test("expenses can reference a payment method and reject invalid or cross-wallet
     payload: { ...validPayload, paymentMethodId: CATEGORY_B },
   });
   assert.equal(invalid.statusCode, 400);
+  await app.close();
+});
+
+test("the description check tells the form whether an expense reads like a card payment", async () => {
+  const { app, repository } = createTestApp();
+  const check = (payload: unknown, cookie: string | null = authCookie()) => app.inject({
+    method: "POST", url: "/expenses/description-check", headers: cookie ? { cookie } : {}, payload: payload as object,
+  });
+
+  assert.equal((await check({ description: "Pagamento Nubank" }, null)).statusCode, 401);
+  for (const description of ["Pagamento fatura Nubank", "pgto fatura", "pagamento cartão", "Fatura do cartão - pagamento"]) {
+    const response = await check({ description }, authCookie(SESSION_B));
+    assert.equal(response.statusCode, 200, description);
+    assert.deepEqual(response.json(), { looksLikeCardPayment: true }, description);
+  }
+  for (const description of ["Mercado", "Pagamento de boleto", "Compra no cartão", ""]) {
+    assert.deepEqual((await check({ description })).json(), { looksLikeCardPayment: false }, description);
+  }
+  // The wallet's own card: "Pagamento Nubank" names no card in general, but pays the card called "Nubank Roxinho".
+  assert.deepEqual((await check({ description: "Pagamento Nubank" })).json(), { looksLikeCardPayment: true });
+  assert.deepEqual((await check({ description: "Pagamento Nubank" }, authCookie(SESSION_B))).json(), { looksLikeCardPayment: false });
+  assert.equal((await check({})).statusCode, 400);
+  assert.equal((await check({ description: "x".repeat(501) })).statusCode, 400);
+  assert.equal((await check({ description: "pgto fatura", amount: "10" })).statusCode, 400);
+  assert.equal(repository.items.size, 0);
   await app.close();
 });

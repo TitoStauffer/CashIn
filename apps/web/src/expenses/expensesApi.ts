@@ -31,6 +31,8 @@ export type ExpenseInput = {
 
 type ExpenseListResponse = { items: Expense[] }
 
+export type ExpenseDescriptionCheck = { looksLikeCardPayment: boolean }
+
 export class ExpenseApiError extends Error {
   readonly status: number
 
@@ -63,5 +65,10 @@ export const expensesApi = {
 
   remove(expenseId: string) {
     return request<void>(expensePath(expenseId), { method: 'DELETE' })
+  },
+
+  /** Asks the API whether a description reads like a card statement payment; the rule lives only there. */
+  checkDescription(description: string, signal?: AbortSignal) {
+    return request<ExpenseDescriptionCheck>('/expenses/description-check', { method: 'POST', body: JSON.stringify({ description }), signal })
   },
 }

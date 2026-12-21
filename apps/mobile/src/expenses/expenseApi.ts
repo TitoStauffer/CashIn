@@ -33,7 +33,9 @@ export type CreditCard = { id: string; nickname: string; closingDay: number; due
  * The expense routes of `docs/api.md`, plus the card list a credit purchase needs, all in the active
  * wallet. The amount travels as the decimal string the person typed. The API requires the card when the
  * payment method is a credit card and refuses it otherwise; a purchase in a paid statement cannot be
- * changed or removed. Card management itself belongs to the Mobile 2 epic.
+ * changed or removed. Card management itself belongs to the Mobile 2 epic. `checkDescription` asks the
+ * API whether a description reads like the payment of a card statement, also by the nicknames of the
+ * active wallet's cards; the rule lives only there.
  */
 export function createExpenseApi(request: ApiClient) {
   const path = (expenseId: string) => `/expenses/${encodeURIComponent(expenseId)}`
@@ -44,6 +46,8 @@ export function createExpenseApi(request: ApiClient) {
     update: (expenseId: string, input: ExpenseInput) => request<Expense>(path(expenseId), { method: 'PUT', body: input }),
     remove: (expenseId: string) => request<void>(path(expenseId), { method: 'DELETE' }),
     listCreditCards: () => request<{ items: CreditCard[] }>('/credit-cards'),
+    checkDescription: (description: string) =>
+      request<{ looksLikeCardPayment: boolean }>('/expenses/description-check', { method: 'POST', body: { description } }),
   }
 }
 

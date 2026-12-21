@@ -39,11 +39,14 @@ export function ExpensesScreen({
   expenseApi,
   catalogApi,
   now = new Date(),
+  onOpenCardPayment,
 }: {
   walletId: string
   expenseApi: ExpenseApi
   catalogApi: CatalogApi
   now?: Date
+  /** Opens where a card statement payment is registered, offered when a description reads like one. */
+  onOpenCardPayment?: () => void
 }) {
   const [month, setMonth] = useState(() => monthOf(now))
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -65,6 +68,10 @@ export function ExpensesScreen({
     return () => { current = false }
   }, [expenseApi, catalogApi, key, month, attempt])
 
+  const checkDescription = useCallback(
+    async (description: string) => (await expenseApi.checkDescription(description)).looksLikeCardPayment,
+    [expenseApi],
+  )
   const refresh = useCallback(() => setAttempt((value) => value + 1), [])
   const { busy, feedback, setFeedback, run } = useActionRunner(refresh, key)
   const data = loaded?.key === key ? loaded : null
@@ -118,6 +125,8 @@ export function ExpensesScreen({
             submitLabel="Salvar despesa"
             onInvalid={(message) => setFeedback({ tone: 'error', message })}
             onCancel={() => setEditing(null)}
+            checkDescription={checkDescription}
+            onOpenCardPayment={onOpenCardPayment}
             onSubmit={(input) => {
               const original = editing.expense
               void run(async () => {

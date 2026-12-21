@@ -29,27 +29,31 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-describe('ExpensesPage currency input', () => {
-  beforeEach(() => {
-    vi.stubGlobal('matchMedia', vi.fn(() => ({
-      matches: false, media: '(max-width: 760px)', onchange: null,
-      addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
-    })))
-    vi.spyOn(categoriesApi, 'list').mockResolvedValue({ items: [category] })
-    vi.spyOn(walletApi, 'list').mockResolvedValue({ items: [personalWallet] })
-    vi.spyOn(expensesApi, 'list').mockResolvedValue({ items: [expense] })
-    vi.spyOn(paymentMethodsApi, 'list').mockResolvedValue({ items: [] })
-    vi.spyOn(creditCardsApi, 'list').mockResolvedValue({ items: [] })
-    vi.spyOn(expensesApi, 'create').mockResolvedValue(expense)
-    vi.spyOn(expensesApi, 'update').mockResolvedValue(expense)
-  })
+function stubPageApis() {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: false, media: '(max-width: 760px)', onchange: null,
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn(),
+  })))
+  vi.spyOn(categoriesApi, 'list').mockResolvedValue({ items: [category] })
+  vi.spyOn(walletApi, 'list').mockResolvedValue({ items: [personalWallet] })
+  vi.spyOn(expensesApi, 'list').mockResolvedValue({ items: [expense] })
+  vi.spyOn(paymentMethodsApi, 'list').mockResolvedValue({ items: [] })
+  vi.spyOn(creditCardsApi, 'list').mockResolvedValue({ items: [] })
+  vi.spyOn(expensesApi, 'create').mockResolvedValue(expense)
+  vi.spyOn(expensesApi, 'update').mockResolvedValue(expense)
+  vi.spyOn(expensesApi, 'checkDescription').mockResolvedValue({ looksLikeCardPayment: false })
+}
 
-  afterEach(() => {
-    cleanup()
-    window.history.replaceState({}, '', '/')
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
-  })
+function resetPage() {
+  cleanup()
+  window.history.replaceState({}, '', '/')
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+}
+
+describe('ExpensesPage currency input', () => {
+  beforeEach(stubPageApis)
+  afterEach(resetPage)
 
   it('opens the dashboard month and category, filters totals and allows all categories again', async () => {
     window.history.replaceState({}, '', '/expenses?month=2024-02&categoryId=expense-category')
@@ -293,5 +297,124 @@ describe('ExpensesPage currency input', () => {
     await user.click(screen.getByRole('button', { name: 'Registrar despesa' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Confira os dados informados e tente novamente.')
     expect(screen.queryByText('server-only-detail')).not.toBeInTheDocument()
+  })
+})
+
+describe('ExpensesPage card payment warning', () => {
+  const warningText = /Isto parece o pagamento da fatura de um cartão/
+
+  beforeEach(stubPageApis)
+  afterEach(resetPage)
+
+  async function openNewExpense() {
+    await renderPage()
+    await userEvent.setup().click(await screen.findByRole('button', { name: /Nova despesa/ }))
+    return screen.getByLabelText(/Descrição/)
+  }
+
+  it('warns about a card payment description, links to the statement payment, and still saves the expense', async () => {
+    vi.mocked(expensesApi.checkDescription).mockResolvedValue({ looksLikeCardPayment: true })
+    const description = await openNewExpense()
+
+    fireEvent.change(description, { target: { value: '  Pagamento Nubank ' } })
+
+    const warning = await screen.findByText(warningText)
+    expect(warning).toHaveAttribute('role', 'note')
+    expect(warning).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByRole('link', { name: 'Registrar pagamento da fatura' })).toHaveAttribute('href', '/credit-cards')
+    expect(description).toHaveAccessibleDescription(warningText)
+    expect(expensesApi.checkDescription).toHaveBeenCalledTimes(1)
+    expect(expensesApi.checkDescription).toHaveBeenCalledWith('Pagamento Nubank', expect.any(AbortSignal))
+
+    fireEvent.change(screen.getByLabelText('Valor *'), { target: { value: '1.500,00' } })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Registrar despesa' }))
+    await waitFor(() => expect(expensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: '1500.00', description: 'Pagamento Nubank' })))
+  })
+
+  it('shows nothing when the API says the description is an ordinary expense', async () => {
+    const description = await openNewExpense()
+
+    fireEvent.change(description, { target: { value: 'Mercado' } })
+
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalledWith('Mercado', expect.any(AbortSignal)))
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+    expect(description).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('does not ask the API about a blank description and hides a previous warning', async () => {
+    vi.mocked(expensesApi.checkDescription).mockResolvedValue({ looksLikeCardPayment: true })
+    const description = await openNewExpense()
+    fireEvent.change(description, { target: { value: 'pgto fatura' } })
+    await screen.findByText(warningText)
+    vi.mocked(expensesApi.checkDescription).mockClear()
+
+    fireEvent.change(description, { target: { value: '   ' } })
+
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    expect(expensesApi.checkDescription).not.toHaveBeenCalled()
+  })
+
+  it('hides the warning as soon as the description changes, before the new answer arrives', async () => {
+    const secondCheck = deferred<{ looksLikeCardPayment: boolean }>()
+    vi.mocked(expensesApi.checkDescription)
+      .mockResolvedValueOnce({ looksLikeCardPayment: true })
+      .mockReturnValueOnce(secondCheck.promise)
+    const description = await openNewExpense()
+    fireEvent.change(description, { target: { value: 'pagamento cartão' } })
+    await screen.findByText(warningText)
+
+    fireEvent.change(description, { target: { value: 'Mercado' } })
+
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalledTimes(2))
+    secondCheck.resolve({ looksLikeCardPayment: false })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+  })
+
+  it('does not let an older answer override the answer for the latest description', async () => {
+    const olderCheck = deferred<{ looksLikeCardPayment: boolean }>()
+    const latestCheck = deferred<{ looksLikeCardPayment: boolean }>()
+    vi.mocked(expensesApi.checkDescription)
+      .mockReturnValueOnce(olderCheck.promise)
+      .mockReturnValueOnce(latestCheck.promise)
+    const description = await openNewExpense()
+
+    fireEvent.change(description, { target: { value: 'Pagamento fatura' } })
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalledTimes(1))
+    fireEvent.change(description, { target: { value: 'Pagamento fatura Nubank' } })
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalledTimes(2))
+
+    latestCheck.resolve({ looksLikeCardPayment: true })
+    await screen.findByText(warningText)
+    olderCheck.resolve({ looksLikeCardPayment: false })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(screen.getByText(warningText)).toBeVisible()
+  })
+
+  it('waits for the user to stop typing and asks only about the final description', async () => {
+    const description = await openNewExpense()
+
+    fireEvent.change(description, { target: { value: 'Pag' } })
+    fireEvent.change(description, { target: { value: 'Pagamento' } })
+    fireEvent.change(description, { target: { value: 'Pagamento cartão' } })
+
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalled())
+    expect(expensesApi.checkDescription).toHaveBeenCalledTimes(1)
+    expect(expensesApi.checkDescription).toHaveBeenCalledWith('Pagamento cartão', expect.any(AbortSignal))
+  })
+
+  it('stays silent when the check fails', async () => {
+    vi.mocked(expensesApi.checkDescription).mockRejectedValue(new Error('offline'))
+    const description = await openNewExpense()
+
+    fireEvent.change(description, { target: { value: 'Pagamento fatura Nubank' } })
+
+    await waitFor(() => expect(expensesApi.checkDescription).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(screen.queryByText(warningText)).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

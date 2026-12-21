@@ -4,6 +4,7 @@ import { Alert } from 'react-native'
 import { ApiError } from '../api/client'
 import type { CatalogApi, Category, PaymentMethod } from '../catalog/catalogApi'
 import type { CreditCard, Expense, ExpenseApi } from '../expenses/expenseApi'
+import { CARD_PAYMENT_SHORTCUT, CARD_PAYMENT_WARNING, DESCRIPTION_CHECK_DELAY_MS } from '../expenses/ExpenseForm'
 import { ExpensesScreen } from './ExpensesScreen'
 
 const NOW = new Date(2026, 10, 18)
@@ -35,6 +36,7 @@ function fakeExpenseApi(overrides: Partial<ExpenseApi> = {}): ExpenseApi {
     update: jest.fn(async () => COFFEE),
     remove: jest.fn(async () => undefined),
     listCreditCards: jest.fn(async () => ({ items: [GOLD] })),
+    checkDescription: jest.fn(async () => ({ looksLikeCardPayment: false })),
     ...overrides,
   } as unknown as ExpenseApi
 }
@@ -46,8 +48,8 @@ function fakeCatalogApi(): CatalogApi {
   } as unknown as CatalogApi
 }
 
-async function mount(expenseApi = fakeExpenseApi(), walletId = 'personal', catalogApi = fakeCatalogApi()) {
-  const view = await render(<ExpensesScreen walletId={walletId} expenseApi={expenseApi} catalogApi={catalogApi} now={NOW} />)
+async function mount(expenseApi = fakeExpenseApi(), walletId = 'personal', catalogApi = fakeCatalogApi(), onOpenCardPayment?: () => void) {
+  const view = await render(<ExpensesScreen walletId={walletId} expenseApi={expenseApi} catalogApi={catalogApi} now={NOW} onOpenCardPayment={onOpenCardPayment} />)
   return { expenseApi, view, catalogApi }
 }
 
@@ -85,6 +87,31 @@ describe('ExpensesScreen', () => {
     expect(expenseApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: '0.10', paymentMethodId: 'p-pix', creditCardId: null }))
     expect(expenseApi.list).toHaveBeenCalledTimes(2)
     expect(screen.queryByLabelText('Valor (R$)')).toBeNull()
+  })
+
+  it('asks the API about the description and offers the statement payment, still saving if the person keeps it', async () => {
+    jest.useFakeTimers()
+    try {
+      const checkDescription = jest.fn(async () => ({ looksLikeCardPayment: true }))
+      const onOpenCardPayment = jest.fn()
+      const { expenseApi } = await mount(fakeExpenseApi({ checkDescription }), 'personal', fakeCatalogApi(), onOpenCardPayment)
+      await screen.findByText('R$ 89,90')
+      await fireEvent.press(screen.getByRole('button', { name: 'Nova despesa' }))
+      await fireEvent.changeText(screen.getByLabelText('Descrição (opcional)'), 'Pagamento fatura Nubank')
+      await act(async () => { jest.advanceTimersByTime(DESCRIPTION_CHECK_DELAY_MS) })
+      expect(checkDescription).toHaveBeenCalledWith('Pagamento fatura Nubank')
+      expect(screen.getByText(CARD_PAYMENT_WARNING)).toBeTruthy()
+      await fireEvent.press(screen.getByRole('link', { name: CARD_PAYMENT_SHORTCUT }))
+      expect(onOpenCardPayment).toHaveBeenCalledTimes(1)
+
+      await fireEvent.changeText(screen.getByLabelText('Valor (R$)'), '1200')
+      await fireEvent.press(screen.getByRole('radio', { name: 'Mercado' }))
+      await fireEvent.press(screen.getByRole('button', { name: 'Salvar despesa' }))
+      expect(await screen.findByText('Despesa registrada.')).toBeTruthy()
+      expect(expenseApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: '1200.00', description: 'Pagamento fatura Nubank' }))
+    } finally {
+      jest.useRealTimers()
+    }
   })
 
   it('shows the message of the form and of the API, keeping the form open', async () => {

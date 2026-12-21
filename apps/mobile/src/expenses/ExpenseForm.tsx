@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
 import type { CatalogApi, Category, PaymentMethod } from '../catalog/catalogApi'
 import { amountToInput, parseAmountInput } from '../money/amount'
 import { DATE_INVALID, formatDate, parseDateInput } from '../period/period'
 import { ChoiceChips } from '../ui/ChoiceChips'
-import { formStyles, LinkButton, PrimaryButton, TextField } from '../ui/Form'
+import { FormMessage, formStyles, LinkButton, PrimaryButton, TextField } from '../ui/Form'
 import { colors, spacing, typography } from '../ui/theme'
 import { balanceDebitedBy, type CreditCard, type Expense, type ExpenseApi, type ExpenseInput } from './expenseApi'
 
@@ -15,6 +15,11 @@ export const MISSING_CARD = 'Selecione o cartão de crédito da compra.'
 const NO_CATEGORIES = 'Cadastre uma categoria de saída em Categorias antes de lançar.'
 const NO_CARDS = 'Nenhum cartão ativo nesta carteira. Cadastre um em Cartões, na tela inicial.'
 const NO_METHOD = ''
+export const CARD_PAYMENT_WARNING =
+  'Isto parece o pagamento da fatura de um cartão. As compras do cartão já contam como gasto; lançar o pagamento como despesa conta a fatura duas vezes.'
+export const CARD_PAYMENT_SHORTCUT = 'Registrar pagamento da fatura'
+/** How long the description must stay unchanged before the API is asked about it. */
+export const DESCRIPTION_CHECK_DELAY_MS = 400
 
 export type ExpenseOptions = { categories: Category[]; paymentMethods: PaymentMethod[]; creditCards: CreditCard[] }
 
@@ -54,9 +59,39 @@ export function selectableOptions(options: ExpenseOptions, expense: Expense | nu
 }
 
 /**
+ * Which trimmed description the API said reads like a card statement payment, or `null`. The API is asked
+ * once the description has rested for a moment; only the answer for the description still in the field
+ * counts, an answer arriving after the form is gone is dropped, and a failed check says nothing, because
+ * the warning is a hint and never stands between the person and saving.
+ */
+function useCardPaymentDescription(description: string, checkDescription: ((description: string) => Promise<boolean>) | undefined) {
+  const [flagged, setFlagged] = useState<string | null>(null)
+  const trimmed = description.trim()
+  useEffect(() => {
+    if (!checkDescription || !trimmed) return
+    let current = true
+    const timer = setTimeout(() => {
+      checkDescription(trimmed).then(
+        (looksLikeCardPayment) => { if (current) setFlagged(looksLikeCardPayment ? trimmed : null) },
+        () => { if (current) setFlagged(null) },
+      )
+    }, DESCRIPTION_CHECK_DELAY_MS)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+  }, [trimmed, checkDescription])
+  // Derived, so a verdict about an earlier text never shows next to the one being typed.
+  return flagged !== null && flagged === trimmed
+}
+
+/**
  * The fields of an expense, shared by the expense list and the quick entry of the home screen. It checks
  * what the person can fix before sending (amount, date, category and the card of a credit purchase) and
  * hands the exact decimal amount to `onSubmit`; every other refusal is the API's, shown by the screen.
+ * With `checkDescription`, a description that reads like a card statement payment shows a warning (the
+ * card purchases already count, so the payment would count the statement twice) and, with
+ * `onOpenCardPayment`, a shortcut to register the statement payment instead. Saving is never blocked.
  */
 export function ExpenseForm({
   options,
@@ -68,6 +103,8 @@ export function ExpenseForm({
   onSubmit,
   onInvalid,
   onCancel,
+  checkDescription,
+  onOpenCardPayment,
 }: {
   options: ExpenseOptions
   expense?: Expense | null
@@ -79,8 +116,13 @@ export function ExpenseForm({
   onSubmit(input: ExpenseInput): void
   onInvalid(message: string): void
   onCancel?(): void
+  /** Asks the API whether a description reads like a card statement payment; should keep its identity. */
+  checkDescription?: (description: string) => Promise<boolean>
+  onOpenCardPayment?: () => void
 }) {
   const [draft, setDraft] = useState(() => draftFor(expense, today))
+  // The quick entry has no description field, so it never asks.
+  const looksLikeCardPayment = useCardPaymentDescription(draft.description, compact ? undefined : checkDescription)
   const { paymentMethods, creditCards } = selectableOptions(options, expense)
   const method = paymentMethods.find((candidate) => candidate.id === draft.paymentMethodId) ?? null
   const isCredit = method?.nature === 'credit_card'
@@ -113,6 +155,14 @@ export function ExpenseForm({
         <>
           <TextField label="Data (DD/MM/AAAA)" value={draft.date} onChangeText={(date) => setDraft({ ...draft, date })} keyboardType="numbers-and-punctuation" />
           <TextField label="Descrição (opcional)" value={draft.description} onChangeText={(description) => setDraft({ ...draft, description })} />
+          <View accessibilityLiveRegion="polite">
+            {looksLikeCardPayment ? (
+              <>
+                <FormMessage tone="info" message={CARD_PAYMENT_WARNING} />
+                {onOpenCardPayment ? <LinkButton label={CARD_PAYMENT_SHORTCUT} onPress={onOpenCardPayment} /> : null}
+              </>
+            ) : null}
+          </View>
         </>
       )}
       <Text style={styles.detail}>Categoria</Text>

@@ -29,6 +29,7 @@ describe('createExpenseApi', () => {
     ['update', (api: ExpenseApi) => api.update('e1', INPUT), '/expenses/e1', 'PUT', INPUT],
     ['remove', (api: ExpenseApi) => api.remove('e1'), '/expenses/e1', 'DELETE', undefined],
     ['listCreditCards', (api: ExpenseApi) => api.listCreditCards(), '/credit-cards', undefined, undefined],
+    ['checkDescription', (api: ExpenseApi) => api.checkDescription('Pagamento fatura Nubank'), '/expenses/description-check', 'POST', { description: 'Pagamento fatura Nubank' }],
   ])('%s calls the documented route in the active wallet', async (_name, call, path, method, body) => {
     const { api, calls } = recordingClient()
     await call(api)
