@@ -535,3 +535,38 @@ describe('ExpensesPage invoice entry (DEV-171)', () => {
     expect(screen.queryByRole('heading', { name: 'Revise a despesa' })).not.toBeInTheDocument()
   })
 })
+
+describe('ExpensesPage invoice confirmation across wallets (DEV-171)', () => {
+  beforeEach(stubPageApis)
+  afterEach(resetPage)
+
+  it('does not report a confirmation from the previous wallet in the new one', async () => {
+    const KEY = '35261211222333000181650010000000011000079199'
+    const otherWallet = { id: 'wallet-family', name: 'Família', isPersonal: false, role: 'owner' as const }
+    vi.mocked(walletApi.list).mockResolvedValue({ items: [personalWallet, otherWallet] })
+    vi.spyOn(invoiceLookupsApi, 'create').mockResolvedValue({
+      id: 'lookup-1', status: 'ready', message: null, suggestedCategoryId: null, existingExpenseId: null, expiresAt: '2026-10-06T12:00:00Z',
+      draft: { invoiceAccessKey: KEY, establishmentName: 'Supermercado', establishmentTaxId: null, issuedOn: '2026-10-05', totalAmount: '25.90', items: [] },
+    })
+    const confirmation = deferred<typeof expense>()
+    vi.mocked(expensesApi.create).mockReturnValue(confirmation.promise)
+    const get = vi.spyOn(expensesApi, 'get')
+    await renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Lançar pela nota fiscal' }))
+    await user.type(screen.getByLabelText(/Link do QR code/), `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${KEY}|2|1|1|ABC`)
+    await user.click(screen.getByRole('button', { name: 'Ler nota fiscal' }))
+    await user.click(await screen.findByRole('button', { name: 'Lançar despesa' }))
+
+    // The selection is stored per user, so the wallet active at the start depends on earlier tests: switch to the other one.
+    const selector = screen.getByRole('combobox', { name: /Carteira ativa/ }) as HTMLSelectElement
+    const otherId = selector.value === otherWallet.id ? personalWallet.id : otherWallet.id
+    await user.selectOptions(selector, otherId)
+    await waitFor(() => expect(selector).toHaveValue(otherId))
+    await screen.findByRole('button', { name: 'Lançar pela nota fiscal' })
+    confirmation.resolve({ ...expense, id: 'expense-invoice', date: '2026-10-05' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('Despesa registrada a partir da nota fiscal.')).not.toBeInTheDocument()
+    expect(get).not.toHaveBeenCalled()
+  })
+})

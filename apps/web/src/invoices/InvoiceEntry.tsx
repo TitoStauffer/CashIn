@@ -74,6 +74,15 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
   const [enteredMeanwhile, setEnteredMeanwhile] = useState(false)
   const [existingLink, setExistingLink] = useState<{ expenseId: string; href: string } | null>(null)
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null)
+  // The parent unmounts this component when the wallet changes. A confirmation that ends after that belongs to
+  // the wallet it started in, so its outcome is not reported to the screen of the new one.
+  const isMountedRef = useRef(true)
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
   const pendingLookupId = phase.kind === 'pending' ? phase.lookupId : null
   const readyLookup = phase.kind === 'ready' ? phase.lookup : null
   const existingExpenseId = readyLookup?.existingExpenseId ?? null
@@ -175,7 +184,7 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
         invoiceAccessKey: draft.invoiceAccessKey,
         items: draft.items,
       })
-      onConfirmed(expense)
+      if (isMountedRef.current) onConfirmed(expense)
     } catch (error) {
       const status = error instanceof Error && 'status' in error ? Number(error.status) : undefined
       if (status === 409) {

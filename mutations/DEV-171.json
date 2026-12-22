@@ -210,6 +210,20 @@
         "src/invoices/InvoiceEntry.test.tsx"
       ],
       "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-confirmation-stays-in-its-wallet",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "if (isMountedRef.current) onConfirmed(expense)",
+      "replace": "onConfirmed(expense)",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
     }
   ]
 }
