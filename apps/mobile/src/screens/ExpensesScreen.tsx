@@ -65,8 +65,13 @@ export function ExpensesScreen({
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<Editing>(null)
   const [scanning, setScanning] = useState(false)
-  const [openItems, setOpenItems] = useState<OpenItems>(null)
+  const [openItems, setOpenItemsState] = useState<OpenItems>(null)
   const [itemsRead, setItemsRead] = useState<ItemsRead | null>(null)
+  // Opening or closing the items drops the last read, so an old error never stands for the new read.
+  const setOpenItems = (next: OpenItems) => {
+    setItemsRead(null)
+    setOpenItemsState(next)
+  }
   const key = `${walletId}:${month}`
   const openItemsId = openItems?.key === key ? openItems.expenseId : null
 

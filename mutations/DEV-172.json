@@ -195,6 +195,19 @@
         "src/screens/ExpensesScreen.test.tsx"
       ],
       "timeoutSeconds": 300
+    },
+    {
+      "id": "screen-reopened-items-drop-last-read",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/screens/ExpensesScreen.tsx",
+      "find": "setItemsRead(null)",
+      "replace": "void 0",
+      "command": [
+        "npx",
+        "jest",
+        "src/screens/ExpensesScreen.test.tsx"
+      ],
+      "timeoutSeconds": 300
     }
   ]
 }

@@ -280,6 +280,20 @@ describe('ExpensesScreen invoice entry (DEV-172)', () => {
     expect(await screen.findByText(message)).toBeTruthy()
   })
 
+  it('does not show the last read of the items while they are read again', async () => {
+    const reread = deferred<Expense & { items: typeof ITEMS }>()
+    const get = jest.fn().mockRejectedValueOnce(new ApiError('Sem conexão.', 0)).mockReturnValueOnce(reread.promise)
+    await mountWithInvoice(fakeExpenseApi({ list: jest.fn(async () => ({ items: [FROM_INVOICE] })), get } as Partial<ExpenseApi>))
+    await fireEvent.press(screen.getByRole('link', { name: /Ver itens da nota/ }))
+    expect(await screen.findByText(ITEMS_FAILED)).toBeTruthy()
+    await fireEvent.press(screen.getByRole('link', { name: /Ocultar itens da nota/ }))
+    await fireEvent.press(screen.getByRole('link', { name: /Ver itens da nota/ }))
+    expect(screen.queryByText(ITEMS_FAILED)).toBeNull()
+    expect(screen.getByText('Carregando itens…')).toBeTruthy()
+    await act(async () => { reread.resolve({ ...FROM_INVOICE, items: ITEMS }) })
+    expect(screen.getByLabelText('ARROZ 5KG, 2 UN, R$ 51,80')).toBeTruthy()
+  })
+
   it('opens the expense already entered from the invoice, in its month', async () => {
     const list = jest.fn(async (from: string) => ({ items: from.startsWith('2026-10') ? [{ ...FROM_INVOICE, date: '2026-10-30' }] : [GROCERIES] }))
     const get = jest.fn(async () => ({ ...FROM_INVOICE, items: ITEMS }))
