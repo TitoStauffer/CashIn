@@ -374,3 +374,8 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
 - **Correção aplicada:** logo depois da reserva, uma consulta com `attempts` acima do limite é marcada como falha (`provider_error`) sem chamar o fornecedor. Os testes cobrem a retomada depois da última tentativa interrompida e a última tentativa permitida, que ainda chama o fornecedor. Há mutantes para a guarda e para a fronteira.
 - **Regra preventiva:** num processamento com reserva por prazo, o limite de tentativas é conferido onde a tentativa começa, não onde termina. Todo efeito com custo (chamada paga, e-mail, cobrança) pergunta antes de agir se ainda tem tentativa sobrando.
 - **Detecção:** simule a queda: reserve a mesma linha até o limite sem registrar resultado, deixe o prazo vencer e rode o worker. O fornecedor não pode ser chamado.
+- **Ocorrência no mesmo PR, revisão `6451006471` (SHA `a66e062`, LOW):**
+  - **Problema:** o desligamento da API limpava o intervalo do worker e fechava o pool sem esperar a consulta em andamento.
+  - **Impacto:** uma resposta já paga ao fornecedor se perdia no `markReady`, e a retomada gastava outra tentativa.
+  - **Correção:** `stop()` para de reservar consultas novas e devolve a promise da consulta corrente; o `shutdown` aguarda essa promise antes de `app.close()` e `pool.end()`. Há teste e mutantes para a espera e para a parada da reserva.
+  - **Prevenção:** a mesma pergunta da regra, feita no fim do processo: ao desligar, todo efeito com custo já iniciado termina e é registrado antes de fechar o que ele usa para registrar.

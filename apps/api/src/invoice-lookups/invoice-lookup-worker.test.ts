@@ -152,3 +152,37 @@ test("the last allowed attempt still calls the provider", async () => {
   assert.equal(provider.calls.length, 1);
   assert.equal((await repository.find(WALLET, lookup.id))?.status, "ready");
 });
+
+test("stopping waits for the paid consultation in progress and claims nothing else", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const first = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
+  const second = (await repository.createOrReuse(USER, WALLET, "35261211222333000181650010000000021000158380", 99))!;
+  let answer: (result: { kind: "found"; draft: ReturnType<typeof draftFor> }) => void = () => {};
+  let started: () => void = () => {};
+  const inProgress = new Promise<void>((resolve) => { started = resolve; });
+  const calls: string[] = [];
+  const provider = {
+    name: "pending",
+    lookup: (accessKey: string) => {
+      calls.push(accessKey);
+      // Any later call answers at once, so a worker that kept claiming would show up in the count.
+      if (calls.length > 1) return Promise.resolve({ kind: "found" as const, draft: draftFor(accessKey) });
+      started();
+      return new Promise<{ kind: "found"; draft: ReturnType<typeof draftFor> }>((resolve) => { answer = resolve; });
+    },
+  };
+  const worker = new InvoiceLookupWorker(repository, provider, recordingLogger().logger);
+  worker.start(5);
+  await inProgress;
+
+  let stopped = false;
+  const stopping = worker.stop().then(() => { stopped = true; });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(stopped, false, "stop returned before the consultation finished");
+  answer({ kind: "found", draft: draftFor(KEY) });
+  await stopping;
+
+  assert.equal((await repository.find(WALLET, first.id))?.status, "ready");
+  assert.equal(calls.length, 1);
+  assert.equal((await repository.find(WALLET, second.id))?.status, "pending");
+});

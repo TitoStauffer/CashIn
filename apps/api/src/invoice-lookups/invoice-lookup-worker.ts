@@ -18,7 +18,8 @@ export interface WorkerLogger {
 
 export class InvoiceLookupWorker {
   private timer: NodeJS.Timeout | null = null;
-  private running = false;
+  private current: Promise<void> | null = null;
+  private stopping = false;
 
   constructor(
     private readonly repository: InvoiceLookupRepository,
@@ -27,10 +28,10 @@ export class InvoiceLookupWorker {
     private readonly timeoutMs = PROVIDER_TIMEOUT_MS,
   ) {}
 
-  // Processes due lookups until none is left. Returns how many were processed.
+  // Processes due lookups until none is left or the worker is stopping. Returns how many were processed.
   async runOnce(): Promise<number> {
     let processed = 0;
-    for (;;) {
+    while (!this.stopping) {
       const claimed = await this.repository.claimNext(LEASE_SECONDS);
       if (!claimed) return processed;
       processed += 1;
@@ -57,6 +58,7 @@ export class InvoiceLookupWorker {
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup gave up");
       }
     }
+    return processed;
   }
 
   start(intervalMs: number): void {
@@ -65,21 +67,27 @@ export class InvoiceLookupWorker {
     this.timer.unref();
   }
 
-  stop(): void {
+  // Stops claiming lookups and waits for the one in progress, so a paid answer is recorded before the
+  // database pool closes.
+  async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.stopping = true;
+    await this.current;
   }
 
-  private async tick(): Promise<void> {
-    if (this.running) return;
-    this.running = true;
+  private tick(): Promise<void> {
+    if (this.current) return this.current;
+    this.current = this.process().finally(() => { this.current = null; });
+    return this.current;
+  }
+
+  private async process(): Promise<void> {
     try {
       await this.repository.deleteExpired();
       await this.runOnce();
     } catch (error) {
       this.logger.error({ errorName: error instanceof Error ? error.name : "UnknownError" }, "Invoice lookup worker failed");
-    } finally {
-      this.running = false;
     }
   }
 }

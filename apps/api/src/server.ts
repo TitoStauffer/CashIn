@@ -59,7 +59,7 @@ try {
 }
 
 const shutdown = async () => {
-  invoiceLookupWorker?.stop();
+  await invoiceLookupWorker?.stop();
   await app.close();
   await pool.end();
 };

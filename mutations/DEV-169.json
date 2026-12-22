@@ -462,6 +462,34 @@
         "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
       ],
       "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-stop-waits-for-consultation",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "await this.current;",
+      "replace": "void this.current;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-stop-claims-nothing",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "while (!this.stopping) {",
+      "replace": "while (true) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
     }
   ]
 }

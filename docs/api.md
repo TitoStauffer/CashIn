@@ -134,7 +134,7 @@ DEV-169. A pessoa envia o conteúdo do QR code da nota fiscal de consumidor. A A
   - `existingExpenseId` aponta a despesa já lançada com essa nota na carteira.
   - Consulta de outra carteira, inexistente ou expirada responde `404`. Os rascunhos expiram em 24 horas.
 - Enviar a mesma nota de novo na carteira reaproveita a consulta pendente ou pronta, sem nova cobrança do fornecedor. Uma consulta que falhou não impede tentar de novo.
-- O fornecedor é a Infosimples. A leitura fica desligada enquanto `INFOSIMPLES_TOKEN` não estiver configurado. Cada consulta tem timeout, e uma falha transitória é tentada até 3 vezes, com espera crescente. Uma consulta retomada depois de o processo cair na última tentativa falha sem chamar o fornecedor de novo. O teto mensal de gasto (DEV-170) precisa estar integrado antes de o token ser configurado.
+- O fornecedor é a Infosimples. A leitura fica desligada enquanto `INFOSIMPLES_TOKEN` não estiver configurado. Cada consulta tem timeout, e uma falha transitória é tentada até 3 vezes, com espera crescente. Uma consulta retomada depois de o processo cair na última tentativa falha sem chamar o fornecedor de novo. Ao desligar, a API para de reservar consultas e espera a que está em andamento ser registrada. O teto mensal de gasto (DEV-170) precisa estar integrado antes de o token ser configurado.
 
 ## Resumo financeiro
 
