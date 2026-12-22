@@ -1,7 +1,7 @@
 # Arquitetura da API
 
 **Status:** confirmado
-**Última revisão:** 17/11/2026
+**Última revisão:** 21/12/2026
 
 ## Organização
 
@@ -18,7 +18,9 @@ A API usa módulos por domínio. O padrão predominante é:
 
 ## Módulos registrados
 
-Autenticação, carteiras, convites, solicitações de acesso, categorias, formas de pagamento, cartões, entradas, despesas, metas, resumo financeiro e importações.
+Autenticação, carteiras, convites, solicitações de acesso, categorias, formas de pagamento, cartões, entradas, despesas, leitura de nota fiscal pelo QR code (`invoice-lookups`), metas, resumo financeiro e importações.
+
+A leitura de nota fiscal (DEV-169) tem um worker que roda dentro do processo da API. Ele só é criado em `server.ts` quando `INFOSIMPLES_TOKEN` está definido, e o `shutdown` aguarda a consulta em andamento antes de fechar o pool do banco.
 
 ## Convenções relevantes
 
@@ -99,5 +101,6 @@ Os testes de integração exigem `TEST_DATABASE_URL`. Consulte [`docs/ci.md`](..
 - [`apps/api/src/auth/auth.routes.test.ts`](../../../apps/api/src/auth/auth.routes.test.ts)
 - [`apps/api/src/auth/postgres-auth.integration.test.ts`](../../../apps/api/src/auth/postgres-auth.integration.test.ts)
 - [`apps/api/src/server.ts`](../../../apps/api/src/server.ts)
+- [`apps/api/src/invoice-lookups/invoice-lookup-worker.ts`](../../../apps/api/src/invoice-lookups/invoice-lookup-worker.ts)
 - [`apps/api/src/database.ts`](../../../apps/api/src/database.ts)
 - [`apps/api/package.json`](../../../apps/api/package.json)

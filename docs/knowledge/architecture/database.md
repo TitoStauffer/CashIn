@@ -14,6 +14,7 @@ O PostgreSQL é acessado pelo driver `pg`. `runMigrations` cria `schema_migratio
 - Cadastros: categorias, subcategorias, formas de pagamento e cartões.
 - Financeiro: entradas, despesas, metas, aportes e faturas.
 - Importação: sessões e itens de prévia/resultado.
+- Leitura de nota fiscal: `invoice_lookups`, fila temporária das consultas da NFC-e (DEV-169).
 
 ## Garantias relevantes
 
@@ -23,6 +24,12 @@ O PostgreSQL é acessado pelo driver `pg`. `runMigrations` cria `schema_migratio
 - Formas, cartões e registros históricos são desativados ou preservados quando a exclusão quebraria rastreabilidade.
 - Confirmação e desfazer de importações usam transações.
 - Itens de nota fiscal (`expense_items`, DEV-168) apontam para a despesa por `(expense_id, wallet_id)` e são excluídos junto com ela; a chave de acesso da nota é única por carteira (`expenses_wallet_invoice_access_key_key`).
+- Consultas de NFC-e (`invoice_lookups`, DEV-169):
+  - um check amarra o rascunho e o motivo da falha ao status;
+  - um índice único parcial impede duas consultas ativas da mesma nota na carteira;
+  - o worker reserva cada linha com `FOR UPDATE SKIP LOCKED` e um prazo (`locked_until`);
+  - os pedidos de uma carteira são serializados por `pg_advisory_xact_lock`, para o limite de pendentes valer sob concorrência;
+  - as linhas expiram em 24 horas e são apagadas pelo worker.
 
 ## Atenção à numeração
 
@@ -33,5 +40,6 @@ Existem duas migrations iniciadas por `013_`. A ordem efetiva é lexical pelo no
 - [`apps/api/src/database.ts`](../../../apps/api/src/database.ts)
 - [`apps/api/migrations/014_import_sessions.sql`](../../../apps/api/migrations/014_import_sessions.sql)
 - [`apps/api/migrations/021_expense_invoice_items.sql`](../../../apps/api/migrations/021_expense_invoice_items.sql)
+- [`apps/api/migrations/022_invoice_lookups.sql`](../../../apps/api/migrations/022_invoice_lookups.sql)
 - [`compose.yaml`](../../../compose.yaml)
 - [`apps/api/src/financial-imports/postgres-financial-imports.repository.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.repository.ts)
