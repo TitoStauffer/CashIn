@@ -27,7 +27,7 @@ O PostgreSQL é acessado pelo driver `pg`. `runMigrations` cria `schema_migratio
 - Consultas de NFC-e (`invoice_lookups`, DEV-169):
   - um check amarra o rascunho e o motivo da falha ao status;
   - um índice único parcial impede duas consultas ativas da mesma nota na carteira;
-  - o worker reserva cada linha com `FOR UPDATE SKIP LOCKED` e um prazo (`locked_until`);
+  - o worker reserva cada linha com `FOR UPDATE SKIP LOCKED` e um prazo (`locked_until`). O número da tentativa (`attempts`) serve de ficha: o resultado só é gravado pela tentativa corrente;
   - os pedidos de uma carteira são serializados por `pg_advisory_xact_lock`, para o limite de pendentes valer sob concorrência;
   - as linhas expiram em 24 horas e são apagadas pelo worker.
 

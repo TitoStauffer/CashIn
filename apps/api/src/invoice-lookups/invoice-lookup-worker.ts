@@ -37,7 +37,7 @@ export class InvoiceLookupWorker {
       processed += 1;
       if (claimed.attempts > MAX_LOOKUP_ATTEMPTS) {
         // A worker stopped after the last attempt and its lease ran out: the provider is not paid again.
-        await this.repository.markFailed(claimed.id, "provider_error");
+        await this.repository.markFailed(claimed.id, claimed.attempts, "provider_error");
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup gave up after an interrupted attempt");
         continue;
       }
@@ -45,16 +45,16 @@ export class InvoiceLookupWorker {
         .lookup(claimed.accessKey, AbortSignal.timeout(this.timeoutMs))
         .catch(() => ({ kind: "transient_error" as const }));
       if (result.kind === "found") {
-        await this.repository.markReady(claimed.id, result.draft);
+        await this.repository.markReady(claimed.id, claimed.attempts, result.draft);
         this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup ready");
       } else if (result.kind !== "transient_error") {
-        await this.repository.markFailed(claimed.id, result.kind);
+        await this.repository.markFailed(claimed.id, claimed.attempts, result.kind);
         this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts, outcome: result.kind }, "Invoice lookup failed");
       } else if (claimed.attempts < MAX_LOOKUP_ATTEMPTS) {
-        await this.repository.scheduleRetry(claimed.id, RETRY_DELAY_SECONDS * claimed.attempts);
+        await this.repository.scheduleRetry(claimed.id, claimed.attempts, RETRY_DELAY_SECONDS * claimed.attempts);
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup will be retried");
       } else {
-        await this.repository.markFailed(claimed.id, "provider_error");
+        await this.repository.markFailed(claimed.id, claimed.attempts, "provider_error");
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup gave up");
       }
     }

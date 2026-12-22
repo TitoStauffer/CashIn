@@ -313,8 +313,8 @@
       "id": "repo-ready-is-final",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
-      "find": "SET status = 'failed', failure_reason = $2, locked_until = NULL, updated_at = now()\n       WHERE id = $1 AND status = 'pending'",
-      "replace": "SET status = 'failed', failure_reason = $2, draft = NULL, locked_until = NULL, updated_at = now()\n       WHERE id = $1",
+      "find": "status = 'pending' AND attempts = $3 /* failed */",
+      "replace": "true /* failed */",
       "command": [
         "npx",
         "tsx",
@@ -488,6 +488,48 @@
         "tsx",
         "--test",
         "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-ready-only-current-attempt",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "AND attempts = $3 /* ready */",
+      "replace": "/* ready */",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-retry-only-current-attempt",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "AND attempts = $3 /* retry */",
+      "replace": "/* retry */",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-failed-only-current-attempt",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "AND attempts = $3 /* failed */",
+      "replace": "/* failed */",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
       ],
       "timeoutSeconds": 300
     }

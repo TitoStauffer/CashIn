@@ -113,7 +113,7 @@ test("a lookup belongs to its wallet", async () => {
 test("a failed lookup explains why in Portuguese", async () => {
   const { app, repository, send, read } = createTestApp();
   const id = (await send({ qrCode: qrCode(KEY) })).json().id as string;
-  await repository.markFailed(id, "cancelled");
+  await repository.markFailed(id, 0, "cancelled");
   const failed = await read(id);
   assert.equal(failed.json().status, "failed");
   assert.equal(failed.json().message, FAILURE_MESSAGES.cancelled);

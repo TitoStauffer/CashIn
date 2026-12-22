@@ -50,19 +50,19 @@ export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
     return { id: due.id, accessKey: due.accessKey, attempts: due.attempts };
   }
 
-  async markReady(lookupId: string, draft: InvoiceDraft): Promise<void> {
-    const lookup = this.lookups.get(lookupId)!;
-    Object.assign(lookup, { status: "ready", draft, lockedUntil: 0 });
+  async markReady(lookupId: string, attempt: number, draft: InvoiceDraft): Promise<void> {
+    const lookup = this.current(lookupId, attempt);
+    if (lookup) Object.assign(lookup, { status: "ready", draft, lockedUntil: 0 });
   }
 
-  async markFailed(lookupId: string, reason: InvoiceLookupFailureReason): Promise<void> {
-    const lookup = this.lookups.get(lookupId)!;
-    Object.assign(lookup, { status: "failed", failureReason: reason, lockedUntil: 0 });
+  async markFailed(lookupId: string, attempt: number, reason: InvoiceLookupFailureReason): Promise<void> {
+    const lookup = this.current(lookupId, attempt);
+    if (lookup) Object.assign(lookup, { status: "failed", failureReason: reason, lockedUntil: 0 });
   }
 
-  async scheduleRetry(lookupId: string, delaySeconds: number): Promise<void> {
-    const lookup = this.lookups.get(lookupId)!;
-    Object.assign(lookup, { nextAttemptAt: this.now + delaySeconds * 1000, lockedUntil: 0 });
+  async scheduleRetry(lookupId: string, attempt: number, delaySeconds: number): Promise<void> {
+    const lookup = this.current(lookupId, attempt);
+    if (lookup) Object.assign(lookup, { nextAttemptAt: this.now + delaySeconds * 1000, lockedUntil: 0 });
   }
 
   async deleteExpired(): Promise<number> {
@@ -74,6 +74,11 @@ export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
       }
     }
     return deleted;
+  }
+
+  private current(lookupId: string, attempt: number) {
+    const lookup = this.lookups.get(lookupId);
+    return lookup && lookup.status === "pending" && lookup.attempts === attempt ? lookup : null;
   }
 
   private public(lookup: InvoiceLookup & { userId: string; nextAttemptAt: number; lockedUntil: number }): InvoiceLookup {

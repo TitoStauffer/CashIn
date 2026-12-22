@@ -56,9 +56,11 @@ export interface InvoiceLookupRepository {
   findCategoryForEstablishment(walletId: string, establishmentName: string): Promise<string | null>;
   // Leases the next due lookup for leaseSeconds and counts the attempt; null when none is due.
   claimNext(leaseSeconds: number): Promise<ClaimedInvoiceLookup | null>;
-  markReady(lookupId: string, draft: InvoiceDraft): Promise<void>;
-  markFailed(lookupId: string, reason: InvoiceLookupFailureReason): Promise<void>;
-  scheduleRetry(lookupId: string, delaySeconds: number): Promise<void>;
+  // The result of an attempt is written only while the lookup is pending and still on that attempt: a
+  // worker whose lease ran out and was taken over cannot overwrite the newer attempt.
+  markReady(lookupId: string, attempt: number, draft: InvoiceDraft): Promise<void>;
+  markFailed(lookupId: string, attempt: number, reason: InvoiceLookupFailureReason): Promise<void>;
+  scheduleRetry(lookupId: string, attempt: number, delaySeconds: number): Promise<void>;
   deleteExpired(): Promise<number>;
 }
 

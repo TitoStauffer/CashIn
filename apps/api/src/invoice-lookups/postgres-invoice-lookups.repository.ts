@@ -124,30 +124,27 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
     return row ? { id: row.id, accessKey: row.access_key, attempts: row.attempts } : null;
   }
 
-  async markReady(lookupId: string, draft: InvoiceDraft): Promise<void> {
+  async markReady(lookupId: string, attempt: number, draft: InvoiceDraft): Promise<void> {
     await this.database.query(
-      `UPDATE invoice_lookups
-       SET status = 'ready', draft = $2::jsonb, locked_until = NULL, updated_at = now()
-       WHERE id = $1 AND status = 'pending'`,
-      [lookupId, JSON.stringify(draft)],
+      `UPDATE invoice_lookups SET status = 'ready', draft = $2::jsonb, locked_until = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'pending' AND attempts = $3 /* ready */`,
+      [lookupId, JSON.stringify(draft), attempt],
     );
   }
 
-  async markFailed(lookupId: string, reason: InvoiceLookupFailureReason): Promise<void> {
+  async markFailed(lookupId: string, attempt: number, reason: InvoiceLookupFailureReason): Promise<void> {
     await this.database.query(
-      `UPDATE invoice_lookups
-       SET status = 'failed', failure_reason = $2, locked_until = NULL, updated_at = now()
-       WHERE id = $1 AND status = 'pending'`,
-      [lookupId, reason],
+      `UPDATE invoice_lookups SET status = 'failed', failure_reason = $2, locked_until = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'pending' AND attempts = $3 /* failed */`,
+      [lookupId, reason, attempt],
     );
   }
 
-  async scheduleRetry(lookupId: string, delaySeconds: number): Promise<void> {
+  async scheduleRetry(lookupId: string, attempt: number, delaySeconds: number): Promise<void> {
     await this.database.query(
-      `UPDATE invoice_lookups
-       SET next_attempt_at = now() + make_interval(secs => $2), locked_until = NULL, updated_at = now()
-       WHERE id = $1 AND status = 'pending'`,
-      [lookupId, delaySeconds],
+      `UPDATE invoice_lookups SET next_attempt_at = now() + make_interval(secs => $2), locked_until = NULL, updated_at = now()
+       WHERE id = $1 AND status = 'pending' AND attempts = $3 /* retry */`,
+      [lookupId, delaySeconds, attempt],
     );
   }
 

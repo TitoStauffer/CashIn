@@ -78,20 +78,29 @@ test("PostgreSQL invoice lookups are reused per wallet, leased to one worker at 
     assert.equal(reclaimed?.attempts, 2);
 
     // A retry is not due before its delay.
-    await repository.scheduleRetry(first.id, 60);
+    // A worker whose lease ran out cannot write over the attempt that took the lookup over.
+    await repository.markFailed(first.id, 1, "provider_error");
+    await repository.markReady(first.id, 1, draftFor(KEY));
+    assert.equal((await repository.find(walletId, first.id))?.status, "pending");
+    await repository.scheduleRetry(first.id, 1, 3600);
+    const stillDue = await database.query<{ due: boolean }>(
+      "SELECT next_attempt_at <= now() AS due FROM invoice_lookups WHERE id = $1", [first.id],
+    );
+    assert.equal(stillDue.rows[0]?.due, true);
+    await repository.scheduleRetry(first.id, 2, 60);
     assert.equal(await repository.claimNext(120), null);
 
-    await repository.markReady(first.id, draftFor(KEY));
+    await repository.markReady(first.id, 2, draftFor(KEY));
     const ready = await repository.find(walletId, first.id);
     assert.equal(ready?.status, "ready");
     assert.deepEqual(ready?.draft, draftFor(KEY));
     // A ready lookup is not consulted again, nor changed by a late failure.
-    await repository.markFailed(first.id, "provider_error");
+    await repository.markFailed(first.id, 2, "provider_error");
     assert.equal((await repository.find(walletId, first.id))?.status, "ready");
     assert.equal((await repository.createOrReuse(userId, walletId, KEY, 5))?.id, first.id);
 
     // A failed lookup leaves room for a new attempt at the same invoice.
-    await repository.markFailed(elsewhere.id, "not_found");
+    await repository.markFailed(elsewhere.id, 1, "not_found");
     const failed = await repository.find(otherWalletId, elsewhere.id);
     assert.equal(failed?.failureReason, "not_found");
     const retried = (await repository.createOrReuse(otherUserId, otherWalletId, KEY, 5))!;

@@ -383,3 +383,14 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Impacto:** uma resposta já paga ao fornecedor se perdia no `markReady`, e a retomada gastava outra tentativa.
   - **Correção:** `stop()` para de reservar consultas novas e devolve a promise da consulta corrente; o `shutdown` aguarda essa promise antes de `app.close()` e `pool.end()`. Há teste e mutantes para a espera e para a parada da reserva.
   - **Prevenção:** a mesma pergunta da regra, feita no fim do processo: ao desligar, todo efeito com custo já iniciado termina e é registrado antes de fechar o que ele usa para registrar.
+- **Ocorrência no mesmo PR, revisão `6451344069` (SHA `610950d`, dois LOW):**
+  - **Problema 1:** o desligamento esperava a consulta em andamento, mas o container de produção tinha o prazo padrão do Docker, de 10 s, contra até 90 s do fornecedor. A espera só valia no papel.
+  - **Problema 2:** a gravação do resultado conferia só `status = 'pending'`. Um worker cuja reserva venceu podia finalizar ou reagendar por cima da tentativa que assumiu a consulta.
+  - **Correção:**
+    - a API ganhou `stop_grace_period: 2m` no compose de produção, e o `check-compose.mjs` exige pelo menos 100 s;
+    - `markReady`, `markFailed` e `scheduleRetry` recebem a tentativa e gravam só com `attempts` igual a ela;
+    - o teste de integração e os mutantes cobrem as três gravações.
+  - **Prevenção:**
+    - uma espera no desligamento só vale se o orquestrador der tempo para ela; confira o prazo do ambiente onde o código roda;
+    - um prazo de reserva sempre vem com uma ficha que o dono apresenta ao gravar.
+

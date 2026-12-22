@@ -52,6 +52,9 @@ services:
     build:
       context: ../../apps/api
       dockerfile: Dockerfile.production
+    # The provider consultation of an NFC-e takes up to 90 s (DEV-169); on shutdown the API waits for the one
+    # in progress, so Docker must not kill it after its default 10 s.
+    stop_grace_period: 2m
     environment:
       NODE_ENV: production
       PORT: 3000
