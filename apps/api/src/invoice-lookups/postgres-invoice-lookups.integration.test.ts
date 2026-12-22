@@ -47,6 +47,26 @@ test("PostgreSQL invoice lookups are reused per wallet, leased to one worker at 
     assert.equal(await repository.countPending(walletId), 1);
     assert.equal(await repository.find(otherWalletId, first.id), null);
 
+    // A worker skips a lookup another worker holds instead of waiting for it.
+    const holder = await scopedPool.connect();
+    try {
+      await holder.query("BEGIN");
+      const held = await holder.query<{ id: string }>(
+        "SELECT id FROM invoice_lookups ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE",
+      );
+      const heldId = held.rows[0]!.id;
+      const skipped = await Promise.race([
+        repository.claimNext(120),
+        new Promise<"blocked">((resolve) => setTimeout(() => resolve("blocked"), 3000)),
+      ]);
+      assert.ok(skipped !== "blocked", "claimNext waited for the held lookup");
+      assert.equal(skipped?.id, [first.id, elsewhere.id].find((id) => id !== heldId));
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    await database.query("UPDATE invoice_lookups SET locked_until = NULL, attempts = 0");
+
     // Two workers never take the same lookup, and a leased lookup waits for its lease to run out.
     const claims = await Promise.all([repository.claimNext(120), repository.claimNext(120), repository.claimNext(120)]);
     const claimedIds = claims.filter((claim) => claim !== null).map((claim) => claim!.id).sort();
