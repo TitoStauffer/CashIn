@@ -3,7 +3,8 @@ import { createApp } from "./app.js";
 import { createDatabase, runMigrations } from "./database.js";
 import { createEmailSenderFromEnvironment } from "./auth/email-sender.js";
 import { trustedProxiesFromEnvironment } from "./trusted-proxies.js";
-import { InfosimplesNfceProvider } from "./invoice-lookups/infosimples-nfce-provider.js";
+import { nfceSetupFromEnvironment } from "./invoice-lookups/nfce-setup.js";
+import { NfceBudget, OpenTelemetryNfceSpendMetrics } from "./invoice-lookups/nfce-budget.js";
 import { InvoiceLookupWorker } from "./invoice-lookups/invoice-lookup-worker.js";
 import { PostgresInvoiceLookupsRepository } from "./invoice-lookups/postgres-invoice-lookups.repository.js";
 
@@ -21,9 +22,10 @@ function positiveIntegerFromEnvironment(name: string, fallback: number): number 
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 
-// Reading invoices from their QR code stays off until the provider token is configured (DEV-169).
-const infosimplesToken = process.env.INFOSIMPLES_TOKEN?.trim();
-const nfceProvider = infosimplesToken ? new InfosimplesNfceProvider(infosimplesToken) : null;
+// Reading invoices from their QR code stays off until the provider token (DEV-169) and a valid monthly cap
+// and price per consultation (DEV-170) are configured.
+const nfceSetup = nfceSetupFromEnvironment(process.env);
+const nfceProvider = nfceSetup.enabled ? nfceSetup.provider : null;
 const invoiceLookupRepository = new PostgresInvoiceLookupsRepository(database);
 
 const app = createApp(database, {
@@ -44,8 +46,14 @@ const app = createApp(database, {
 
 const port = Number(process.env.PORT ?? 3000);
 
-const invoiceLookupWorker = nfceProvider
-  ? new InvoiceLookupWorker(invoiceLookupRepository, nfceProvider, app.log)
+if (!nfceSetup.enabled && nfceSetup.reason) app.log.warn({ reason: nfceSetup.reason }, "Invoice reading is off: the NFC-e budget configuration is not valid");
+const invoiceLookupWorker = nfceSetup.enabled
+  ? new InvoiceLookupWorker(
+    invoiceLookupRepository,
+    nfceSetup.provider,
+    new NfceBudget(invoiceLookupRepository, nfceSetup.budget, app.log, new OpenTelemetryNfceSpendMetrics()),
+    app.log,
+  )
   : null;
 
 try {

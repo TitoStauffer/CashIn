@@ -8,7 +8,7 @@ import { WalletsTestFixture } from "../wallets/wallets-test-fixture.js";
 import type { NfceProvider } from "./invoice-lookups.types.js";
 import { FAILURE_MESSAGES, MAX_PENDING_LOOKUPS_PER_WALLET } from "./invoice-lookups.service.js";
 import { QR_CODE_MESSAGES } from "./nfce-qr-code.js";
-import { MemoryInvoiceLookupRepository, ScriptedNfceProvider, draftFor } from "./invoice-lookups-test-fixture.js";
+import { MemoryInvoiceLookupRepository, ScriptedNfceProvider, draftFor, openBudget } from "./invoice-lookups-test-fixture.js";
 import { InvoiceLookupWorker } from "./invoice-lookup-worker.js";
 
 const USER_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -80,7 +80,7 @@ test("sending a QR code queues a lookup, and reading it follows the consultation
   assert.equal((await send({ qrCode: qrCode(KEY) })).json().id, id);
   assert.equal(repository.lookups.size, 1);
 
-  await new InvoiceLookupWorker(repository, provider, { info() {}, warn() {}, error() {} }).runOnce();
+  await new InvoiceLookupWorker(repository, provider, openBudget, { info() {}, warn() {}, error() {} }).runOnce();
   repository.categoriesByEstablishment.set(`${USER_A}:mercado exemplo ltda`, "11111111-1111-4111-8111-111111111111");
   const ready = await read(id);
   assert.equal(ready.statusCode, 200);
@@ -122,6 +122,17 @@ test("a failed lookup explains why in Portuguese", async () => {
   await app.close();
 });
 
+test("a lookup refused by the monthly cap reads as limit reached with the manual fallback message", async () => {
+  const { app, repository, send, read } = createTestApp();
+  const id = (await send({ qrCode: qrCode(KEY) })).json().id as string;
+  await repository.markFailed(id, 0, "budget_exhausted");
+  const refused = await read(id);
+  assert.equal(refused.json().status, "limit_reached");
+  assert.equal(refused.json().message, "A leitura automática de notas está indisponível neste mês. Lance a despesa manualmente.");
+  assert.equal(refused.json().draft, null);
+  await app.close();
+});
+
 test("invalid QR codes are refused before any lookup is queued or any provider call", async () => {
   const provider = new ScriptedNfceProvider([]);
   const { app, repository, send } = createTestApp(provider);
@@ -135,7 +146,7 @@ test("invalid QR codes are refused before any lookup is queued or any provider c
   assert.equal((await send({ qrCode: "x".repeat(2001) })).statusCode, 400);
   assert.equal((await send({ qrCode: qrCode(KEY), walletId: USER_B })).statusCode, 400);
   assert.equal(repository.lookups.size, 0);
-  await new InvoiceLookupWorker(repository, provider, { info() {}, warn() {}, error() {} }).runOnce();
+  await new InvoiceLookupWorker(repository, provider, openBudget, { info() {}, warn() {}, error() {} }).runOnce();
   assert.deepEqual(provider.calls, []);
   await app.close();
 });

@@ -37,6 +37,7 @@ No Grafana, **Explore** → **Prometheus**. Exemplos:
 - latência p95 por rota: `histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[5m])))`
 - conexões do pool: `db_client_connection_count` (rótulo `db_client_connection_state`)
 - event loop: `nodejs_eventloop_delay_p99_seconds`
+- gasto do mês com consultas de NFC-e, em centavos (DEV-170): `nfce_lookup_monthly_spend` e o teto em `nfce_lookup_monthly_cap`. Com a proporção `nfce_lookup_monthly_spend / nfce_lookup_monthly_cap` dá para acompanhar o aviso de 80%, que também sai no log como `NFC-e monthly spend reached 80% of the cap`. As métricas só existem com a leitura ligada e depois da primeira reserva desde o início da API.
 
 ## Painel
 

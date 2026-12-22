@@ -3,7 +3,8 @@ import test from "node:test";
 import Fastify from "fastify";
 import { InfosimplesNfceProvider } from "./infosimples-nfce-provider.js";
 import { InvoiceLookupWorker, MAX_LOOKUP_ATTEMPTS, RETRY_DELAY_SECONDS, type WorkerLogger } from "./invoice-lookup-worker.js";
-import { MemoryInvoiceLookupRepository, ScriptedNfceProvider, draftFor } from "./invoice-lookups-test-fixture.js";
+import { MemoryInvoiceLookupRepository, MemoryNfceSpendRepository, ScriptedNfceProvider, draftFor, openBudget } from "./invoice-lookups-test-fixture.js";
+import { NfceBudget } from "./nfce-budget.js";
 
 const KEY = "35261211222333000181650010000000011000079199";
 const USER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -25,7 +26,7 @@ test("a found invoice makes the lookup ready with its draft", async () => {
   const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
   const { logger, entries } = recordingLogger();
 
-  assert.equal(await new InvoiceLookupWorker(repository, provider, logger).runOnce(), 1);
+  assert.equal(await new InvoiceLookupWorker(repository, provider, openBudget, logger).runOnce(), 1);
   const stored = await repository.find(WALLET, lookup.id);
   assert.equal(stored?.status, "ready");
   assert.deepEqual(stored?.draft, draftFor(KEY));
@@ -41,7 +42,7 @@ test("final outcomes fail the lookup at the first attempt with their own reason"
     const repository = new MemoryInvoiceLookupRepository();
     const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
     const provider = new ScriptedNfceProvider([{ kind }]);
-    await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce();
+    await new InvoiceLookupWorker(repository, provider, openBudget, recordingLogger().logger).runOnce();
     const stored = await repository.find(WALLET, lookup.id);
     assert.equal(stored?.status, "failed", kind);
     assert.equal(stored?.failureReason, kind, kind);
@@ -53,7 +54,7 @@ test("a transient failure is retried later with a growing delay, and gives up af
   const repository = new MemoryInvoiceLookupRepository();
   const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
   const provider = new ScriptedNfceProvider([{ kind: "transient_error" }, new Error("socket hang up"), { kind: "transient_error" }]);
-  const worker = new InvoiceLookupWorker(repository, provider, recordingLogger().logger);
+  const worker = new InvoiceLookupWorker(repository, provider, openBudget, recordingLogger().logger);
 
   await worker.runOnce();
   assert.equal((await repository.find(WALLET, lookup.id))?.status, "pending");
@@ -86,7 +87,7 @@ test("the provider is given a signal that aborts at the timeout", async () => {
       signal.addEventListener("abort", () => { aborted = true; reject(signal.reason); });
     }),
   };
-  await new InvoiceLookupWorker(repository, slowProvider, recordingLogger().logger, 20).runOnce();
+  await new InvoiceLookupWorker(repository, slowProvider, openBudget, recordingLogger().logger, 20).runOnce();
   assert.equal(aborted, true);
   assert.equal([...repository.lookups.values()][0]?.status, "pending");
 });
@@ -112,11 +113,11 @@ test("the real log output never carries the provider token, the consumer's CPF o
   const keys = [KEY, "35261211222333000181650010000000021000158380", "35261211222333000181650010000000031000237570"];
   for (const key of keys) await repository.createOrReuse(USER, WALLET, key, 99);
 
-  const worker = new InvoiceLookupWorker(repository, provider, app.log);
+  const worker = new InvoiceLookupWorker(repository, provider, openBudget, app.log);
   await worker.runOnce();
   const failing = { name: "failing", lookup: async () => { throw new Error(`token=${token} cpf=${cpf}`); } };
   (await repository.createOrReuse(USER, WALLET, "35261211222333000181650010000000041000316761", 99))!;
-  await new InvoiceLookupWorker(repository, failing, app.log).runOnce();
+  await new InvoiceLookupWorker(repository, failing, openBudget, app.log).runOnce();
   await app.close();
 
   const output = lines.join("");
@@ -136,7 +137,7 @@ test("a lookup taken again after an interrupted last attempt fails without payin
   // Three workers took it and stopped before recording a result; each lease ran out.
   for (let attempt = 0; attempt < MAX_LOOKUP_ATTEMPTS; attempt += 1) await repository.claimNext(0);
   const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
-  assert.equal(await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce(), 1);
+  assert.equal(await new InvoiceLookupWorker(repository, provider, openBudget, recordingLogger().logger).runOnce(), 1);
   assert.deepEqual(provider.calls, []);
   const stored = await repository.find(WALLET, lookup.id);
   assert.equal(stored?.status, "failed");
@@ -148,7 +149,7 @@ test("the last allowed attempt still calls the provider", async () => {
   const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
   for (let attempt = 1; attempt < MAX_LOOKUP_ATTEMPTS; attempt += 1) await repository.claimNext(0);
   const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
-  await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce();
+  await new InvoiceLookupWorker(repository, provider, openBudget, recordingLogger().logger).runOnce();
   assert.equal(provider.calls.length, 1);
   assert.equal((await repository.find(WALLET, lookup.id))?.status, "ready");
 });
@@ -171,7 +172,7 @@ test("stopping waits for the paid consultation in progress and claims nothing el
       return new Promise<{ kind: "found"; draft: ReturnType<typeof draftFor> }>((resolve) => { answer = resolve; });
     },
   };
-  const worker = new InvoiceLookupWorker(repository, provider, recordingLogger().logger);
+  const worker = new InvoiceLookupWorker(repository, provider, openBudget, recordingLogger().logger);
   worker.start(5);
   await inProgress;
 
@@ -185,4 +186,70 @@ test("stopping waits for the paid consultation in progress and claims nothing el
   assert.equal((await repository.find(WALLET, first.id))?.status, "ready");
   assert.equal(calls.length, 1);
   assert.equal((await repository.find(WALLET, second.id))?.status, "pending");
+});
+
+function cappedBudget(repository: MemoryInvoiceLookupRepository, capCents: number, costCents: number) {
+  const spend = new MemoryNfceSpendRepository(repository);
+  return { spend, budget: new NfceBudget(spend, { capCents, costCents }, { warn() {} }, null, () => new Date("2026-12-21T15:00:00Z")) };
+}
+
+test("with the monthly cap reached the provider is not called and the lookup reads as limit reached", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const { spend, budget } = cappedBudget(repository, 40, 20);
+  const keys = [KEY, "35261211222333000181650010000000021000158380", "35261211222333000181650010000000031000237570"];
+  const ids = [];
+  for (const key of keys) ids.push((await repository.createOrReuse(USER, WALLET, key, 99))!.id);
+  const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(keys[0]!) }, { kind: "found", draft: draftFor(keys[1]!) }]);
+  const { logger, entries } = recordingLogger();
+  assert.equal(await new InvoiceLookupWorker(repository, provider, budget, logger).runOnce(), 3);
+  assert.equal(provider.calls.length, 2);
+  const refused = await repository.find(WALLET, ids[2]!);
+  assert.equal(refused?.status, "failed");
+  assert.equal(refused?.failureReason, "budget_exhausted");
+  assert.equal(spend.spent.get("2026-12-01"), 40);
+  assert.ok(entries.some((entry) => entry.message === "Invoice lookup refused by the monthly cap"));
+});
+
+test("a consultation the provider did not charge gives the reservation back; any other keeps it spent", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const { spend, budget } = cappedBudget(repository, 5000, 20);
+  const keys = [KEY, "35261211222333000181650010000000021000158380", "35261211222333000181650010000000031000237570"];
+  for (const key of keys) await repository.createOrReuse(USER, WALLET, key, 99);
+  const provider = new ScriptedNfceProvider([
+    { kind: "not_found", notCharged: true },
+    { kind: "not_found" },
+    { kind: "transient_error" },
+  ]);
+  await new InvoiceLookupWorker(repository, provider, budget, recordingLogger().logger).runOnce();
+  // Three reservations of 20 cents; only the one stated as not charged came back.
+  assert.equal(spend.spent.get("2026-12-01"), 40);
+});
+
+test("an invoice already read for another wallet is reused without paying again", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const { spend, budget } = cappedBudget(repository, 5000, 20);
+  const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
+  const worker = new InvoiceLookupWorker(repository, provider, budget, recordingLogger().logger);
+  await repository.createOrReuse(USER, WALLET, KEY, 99);
+  await worker.runOnce();
+  const other = (await repository.createOrReuse(USER, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", KEY, 99))!;
+  await worker.runOnce();
+  assert.equal(provider.calls.length, 1);
+  assert.equal(spend.spent.get("2026-12-01"), 20);
+  const reused = await repository.find("cccccccc-cccc-4ccc-8ccc-cccccccccccc", other.id);
+  assert.equal(reused?.status, "ready");
+  assert.deepEqual(reused?.draft, draftFor(KEY));
+});
+
+test("an attempt taken over before reserving is left to the worker that owns it, without a cap refusal", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const created = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
+  const provider = new ScriptedNfceProvider([]);
+  const { logger, entries } = recordingLogger();
+  const takenOver = { reserve: async () => "not_owned" as const, release: async () => {} };
+  await new InvoiceLookupWorker(repository, provider, takenOver, logger).runOnce();
+  assert.equal(provider.calls.length, 0);
+  assert.equal((await repository.find(WALLET, created.id))?.failureReason, null);
+  assert.ok(entries.some((entry) => entry.message === "Invoice lookup attempt taken over before reserving"));
+  assert.ok(!entries.some((entry) => entry.message === "Invoice lookup refused by the monthly cap"));
 });

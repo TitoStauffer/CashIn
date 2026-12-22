@@ -3,7 +3,10 @@ import type { ExpenseItem } from "../expenses/expenses.types.js";
 export type InvoiceLookupStatus = "pending" | "ready" | "failed";
 
 // Why a lookup failed, as stored. The message shown to the user is derived from it.
-export type InvoiceLookupFailureReason = "not_found" | "cancelled" | "unreadable" | "provider_error";
+export type InvoiceLookupFailureReason = "not_found" | "cancelled" | "unreadable" | "provider_error" | "budget_exhausted";
+
+// What the client sees. A lookup refused by the monthly cap (DEV-170) reads as "limit_reached".
+export type InvoiceLookupViewStatus = InvoiceLookupStatus | "limit_reached";
 
 // What the user reviews before launching the expense. It carries only the issuer, the date, the totals and
 // the items: the consumer's CPF and name are never kept, even when the provider returns them.
@@ -32,7 +35,7 @@ export interface InvoiceLookup {
 // consultation (an expense launched with the same invoice, the category last used for the issuer).
 export interface InvoiceLookupView {
   id: string;
-  status: InvoiceLookupStatus;
+  status: InvoiceLookupViewStatus;
   message: string | null;
   draft: InvoiceDraft | null;
   suggestedCategoryId: string | null;
@@ -62,16 +65,21 @@ export interface InvoiceLookupRepository {
   markFailed(lookupId: string, attempt: number, reason: InvoiceLookupFailureReason): Promise<void>;
   scheduleRetry(lookupId: string, attempt: number, delaySeconds: number): Promise<void>;
   deleteExpired(): Promise<number>;
+  // The draft of a ready lookup of the same invoice in any wallet, so the same key is paid for once.
+  findReadyDraft(accessKey: string): Promise<InvoiceDraft | null>;
 }
 
 // The result of asking a provider for an invoice. A transient failure may succeed if tried again; every
 // other outcome is final for this lookup.
-export type NfceProviderResult =
+// `notCharged` is set only when the provider states that the consultation was not billed; without it the
+// reserved cost stays spent (DEV-170).
+export type NfceProviderResult = (
   | { kind: "found"; draft: InvoiceDraft }
   | { kind: "not_found" }
   | { kind: "cancelled" }
   | { kind: "unreadable" }
-  | { kind: "transient_error" };
+  | { kind: "transient_error" }
+) & { notCharged?: true };
 
 export interface NfceProvider {
   readonly name: string;

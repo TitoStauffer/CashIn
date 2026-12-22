@@ -21,6 +21,7 @@ export const FAILURE_MESSAGES: Record<InvoiceLookupFailureReason, string> = {
   cancelled: "Esta nota fiscal foi cancelada e não pode ser lançada.",
   unreadable: "Não conseguimos ler os dados desta nota fiscal. Lance a despesa manualmente.",
   provider_error: "A consulta da nota fiscal não respondeu. Tente de novo mais tarde ou lance a despesa manualmente.",
+  budget_exhausted: "A leitura automática de notas está indisponível neste mês. Lance a despesa manualmente.",
 };
 
 export class InvoiceLookupsService {
@@ -56,7 +57,7 @@ export class InvoiceLookupsService {
     ]);
     return {
       id: lookup.id,
-      status: lookup.status,
+      status: lookup.failureReason === "budget_exhausted" ? "limit_reached" : lookup.status,
       message: lookup.failureReason ? FAILURE_MESSAGES[lookup.failureReason] : null,
       draft: lookup.draft,
       suggestedCategoryId,

@@ -1,4 +1,5 @@
-import type { InvoiceLookupRepository, NfceProvider } from "./invoice-lookups.types.js";
+import type { ReservationOutcome } from "./nfce-budget.js";
+import type { InvoiceLookupRepository, NfceProvider, NfceProviderResult } from "./invoice-lookups.types.js";
 
 // Consults pending invoice lookups one at a time (DEV-169). Each attempt is bounded by a timeout, a
 // transient failure is retried a limited number of times with a growing delay, and every other outcome is
@@ -16,6 +17,13 @@ export interface WorkerLogger {
   error(details: Record<string, unknown>, message: string): void;
 }
 
+// The monthly cap on paid consultations (DEV-170, NfceBudget). An attempt calls the provider only after
+// reserving its cost, and gives it back when the provider states it did not charge.
+export interface LookupBudget {
+  reserve(lookupId: string, attempt: number): Promise<ReservationOutcome>;
+  release(lookupId: string, attempt: number): Promise<void>;
+}
+
 export class InvoiceLookupWorker {
   private timer: NodeJS.Timeout | null = null;
   private current: Promise<void> | null = null;
@@ -24,6 +32,7 @@ export class InvoiceLookupWorker {
   constructor(
     private readonly repository: InvoiceLookupRepository,
     private readonly provider: NfceProvider,
+    private readonly budget: LookupBudget,
     private readonly logger: WorkerLogger,
     private readonly timeoutMs = PROVIDER_TIMEOUT_MS,
   ) {}
@@ -41,9 +50,27 @@ export class InvoiceLookupWorker {
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup gave up after an interrupted attempt");
         continue;
       }
-      const result = await this.provider
+      // The same invoice already read for any wallet is reused: the same key is paid for once.
+      const known = await this.repository.findReadyDraft(claimed.accessKey);
+      if (known) {
+        await this.repository.markReady(claimed.id, claimed.attempts, known);
+        this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup ready from a previous consultation");
+        continue;
+      }
+      const reservation = await this.budget.reserve(claimed.id, claimed.attempts);
+      if (reservation === "not_owned") {
+        this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup attempt taken over before reserving");
+        continue;
+      }
+      if (reservation === "capped") {
+        await this.repository.markFailed(claimed.id, claimed.attempts, "budget_exhausted");
+        this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup refused by the monthly cap");
+        continue;
+      }
+      const result: NfceProviderResult = await this.provider
         .lookup(claimed.accessKey, AbortSignal.timeout(this.timeoutMs))
         .catch(() => ({ kind: "transient_error" as const }));
+      if (result.notCharged) await this.budget.release(claimed.id, claimed.attempts);
       if (result.kind === "found") {
         await this.repository.markReady(claimed.id, claimed.attempts, result.draft);
         this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup ready");

@@ -1,4 +1,5 @@
 import type { Database } from "../database.js";
+import type { NfceSpendRepository, ReservationOutcome } from "./nfce-budget.js";
 import type {
   ClaimedInvoiceLookup, InvoiceDraft, InvoiceLookup, InvoiceLookupFailureReason, InvoiceLookupRepository, InvoiceLookupStatus,
 } from "./invoice-lookups.types.js";
@@ -35,7 +36,7 @@ function mapLookup(row: LookupRow): InvoiceLookup {
   };
 }
 
-export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository {
+export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository, NfceSpendRepository {
   constructor(private readonly database: Database) {}
 
   async createOrReuse(userId: string, walletId: string, accessKey: string, maxPending: number): Promise<InvoiceLookup | null> {
@@ -148,8 +149,83 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
     );
   }
 
+  async findReadyDraft(accessKey: string): Promise<InvoiceDraft | null> {
+    const result = await this.database.query<{ draft: InvoiceDraft }>(
+      `SELECT draft FROM invoice_lookups
+       WHERE access_key = $1 AND status = 'ready' AND expires_at > now()
+       ORDER BY updated_at DESC, id DESC
+       LIMIT 1`,
+      [accessKey],
+    );
+    return result.rows[0]?.draft ?? null;
+  }
+
+  async reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number): Promise<{ outcome: ReservationOutcome; spentCents: number }> {
+    return this.database.transaction(async (transaction) => {
+      // The lookup must still be pending on this attempt; a worker whose lease was taken over reserves nothing.
+      const owned = await transaction.query(
+        `UPDATE invoice_lookups SET reserved_month = $3::date, reserved_cents = $4, updated_at = now()
+         WHERE id = $1 AND status = 'pending' AND attempts = $2`,
+        [lookupId, attempt, month, costCents],
+      );
+      if ((owned.rowCount ?? 0) !== 1) throw new ReservationRefused("not_owned");
+      // One statement adds the cost only while the month stays within the cap: concurrent reservations take the
+      // month's row lock in turn and each one sees the total the previous one wrote.
+      const spend = await transaction.query<{ spent_cents: number }>(
+        `INSERT INTO nfce_monthly_spend AS spend (month, spent_cents)
+         SELECT $1::date, $2::int WHERE $2::int <= $3::int
+         ON CONFLICT (month) DO UPDATE SET spent_cents = spend.spent_cents + EXCLUDED.spent_cents, updated_at = now()
+         WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3::int
+         RETURNING spent_cents`,
+        [month, costCents, capCents],
+      );
+      if (spend.rows.length !== 1) throw new ReservationRefused("capped");
+      return { outcome: "reserved" as const, spentCents: spend.rows[0]!.spent_cents };
+    }).catch(async (error: unknown) => {
+      if (!(error instanceof ReservationRefused)) throw error;
+      return { outcome: error.outcome, spentCents: await this.monthSpent(month) };
+    });
+  }
+
+  async release(lookupId: string, attempt: number): Promise<{ month: string; spentCents: number } | null> {
+    // One statement clears the attempt's reservation and gives it back to the month it was taken from.
+    const result = await this.database.query<{ month: string; spent_cents: number }>(
+      `WITH reservation AS (
+         SELECT reserved_month, reserved_cents FROM invoice_lookups
+         WHERE id = $1 AND attempts = $2 AND reserved_cents IS NOT NULL
+         FOR UPDATE
+       ), cleared AS (
+         UPDATE invoice_lookups AS lookup SET reserved_month = NULL, reserved_cents = NULL, updated_at = now()
+         FROM reservation WHERE lookup.id = $1
+         RETURNING reservation.reserved_month, reservation.reserved_cents
+       )
+       UPDATE nfce_monthly_spend AS spend SET spent_cents = spend.spent_cents - cleared.reserved_cents, updated_at = now()
+       FROM cleared WHERE spend.month = cleared.reserved_month
+       RETURNING to_char(spend.month, 'YYYY-MM-DD') AS month, spend.spent_cents`,
+      [lookupId, attempt],
+    );
+    const row = result.rows[0];
+    return row ? { month: row.month, spentCents: row.spent_cents } : null;
+  }
+
+  private async monthSpent(month: string): Promise<number> {
+    const result = await this.database.query<{ spent_cents: number }>(
+      "SELECT spent_cents FROM nfce_monthly_spend WHERE month = $1::date",
+      [month],
+    );
+    return result.rows[0]?.spent_cents ?? 0;
+  }
+
   async deleteExpired(): Promise<number> {
     const result = await this.database.query("DELETE FROM invoice_lookups WHERE expires_at <= now()");
     return result.rowCount ?? 0;
+  }
+}
+
+// Raised inside the reservation transaction so it rolls back the lookup's reservation when the cap refuses.
+// Rolls the reservation's transaction back and carries why it was refused.
+class ReservationRefused extends Error {
+  constructor(readonly outcome: "capped" | "not_owned") {
+    super(outcome);
   }
 }

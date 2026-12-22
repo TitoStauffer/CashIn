@@ -30,6 +30,7 @@ O PostgreSQL é acessado pelo driver `pg`. `runMigrations` cria `schema_migratio
   - o worker reserva cada linha com `FOR UPDATE SKIP LOCKED` e um prazo (`locked_until`). O número da tentativa (`attempts`) serve de ficha: o resultado só é gravado pela tentativa corrente;
   - os pedidos de uma carteira são serializados por `pg_advisory_xact_lock`, para o limite de pendentes valer sob concorrência;
   - as linhas expiram em 24 horas e são apagadas pelo worker.
+- Gasto mensal das consultas pagas (`nfce_monthly_spend`, DEV-170): uma linha por mês, cujo `month` precisa ser o primeiro dia do mês. O gasto nunca fica negativo. A reserva soma o custo só enquanto cabe no teto, numa única instrução, e a consulta guarda o mês e o valor reservados (os dois nulos, ou os dois preenchidos).
 
 ## Atenção à numeração
 
@@ -41,5 +42,6 @@ Existem duas migrations iniciadas por `013_`. A ordem efetiva é lexical pelo no
 - [`apps/api/migrations/014_import_sessions.sql`](../../../apps/api/migrations/014_import_sessions.sql)
 - [`apps/api/migrations/021_expense_invoice_items.sql`](../../../apps/api/migrations/021_expense_invoice_items.sql)
 - [`apps/api/migrations/022_invoice_lookups.sql`](../../../apps/api/migrations/022_invoice_lookups.sql)
+- [`apps/api/migrations/023_nfce_monthly_spend.sql`](../../../apps/api/migrations/023_nfce_monthly_spend.sql)
 - [`compose.yaml`](../../../compose.yaml)
 - [`apps/api/src/financial-imports/postgres-financial-imports.repository.ts`](../../../apps/api/src/financial-imports/postgres-financial-imports.repository.ts)

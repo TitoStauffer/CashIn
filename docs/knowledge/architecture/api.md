@@ -20,7 +20,7 @@ A API usa módulos por domínio. O padrão predominante é:
 
 Autenticação, carteiras, convites, solicitações de acesso, categorias, formas de pagamento, cartões, entradas, despesas, leitura de nota fiscal pelo QR code (`invoice-lookups`), metas, resumo financeiro e importações.
 
-A leitura de nota fiscal (DEV-169) tem um worker que roda dentro do processo da API. Ele só é criado em `server.ts` quando `INFOSIMPLES_TOKEN` está definido, e o `shutdown` aguarda a consulta em andamento antes de fechar o pool do banco.
+A leitura de nota fiscal (DEV-169) tem um worker que roda dentro do processo da API. Ele só é criado em `server.ts` quando `INFOSIMPLES_TOKEN`, `NFCE_LOOKUP_COST_BRL` e um teto mensal válido estão definidos (`nfce-setup.ts`, DEV-170). Cada tentativa reserva o custo antes de chamar o fornecedor (`NfceBudget`), e o `shutdown` aguarda a consulta em andamento antes de fechar o pool do banco.
 
 ## Convenções relevantes
 

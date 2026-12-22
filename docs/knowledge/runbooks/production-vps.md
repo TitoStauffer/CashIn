@@ -63,6 +63,7 @@ Somando o teto da observabilidade (2,5 CPUs e cerca de 2,2 GB), a VPS precisa de
    - `ACME_EMAIL`;
    - `POSTGRES_PASSWORD`, gerada com `openssl rand -base64 32 | tr -d '/+='`;
    - as variáveis `SMTP_*`.
+   - opcional: `INFOSIMPLES_TOKEN` e `NFCE_LOOKUP_COST_BRL` (preço da consulta no contrato), para ligar a leitura de notas pelo QR code. O teto `NFCE_MONTHLY_CAP_BRL` tem padrão de R$ 50. Sem o token e o custo, a leitura fica desligada (DEV-170).
 
    O `.env` nunca vai para o Git, e a senha do banco nunca aparece em log ou ticket.
 3. **Valide antes de subir:**
