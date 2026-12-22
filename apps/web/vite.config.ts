@@ -33,6 +33,9 @@ export default defineConfig({
         'src/period/recordLinks.ts',
         'src/categories/CategoriesPage.tsx',
         'src/expenses/ExpensesPage.tsx',
+        'src/expenses/expensesApi.ts',
+        'src/invoices/*.ts',
+        'src/invoices/*.tsx',
         'src/goals/GoalsPage.tsx',
         'src/incomes/IncomesPage.tsx',
         'src/imports/*.ts',
@@ -71,6 +74,8 @@ export default defineConfig({
         'src/goals/GoalsPage.tsx': { lines: 64, functions: 56, branches: 60, statements: 58 },
         'src/incomes/IncomesPage.tsx': { lines: 89, functions: 84, branches: 85, statements: 86 },
         'src/imports/**': { lines: 80, functions: 80, branches: 70, statements: 80 },
+        // DEV-171: entering an expense from the invoice; the component tests drive every state.
+        'src/invoices/**': { lines: 85, functions: 85, branches: 80, statements: 85 },
         'src/wallets/**': { lines: 80, functions: 80, branches: 80, statements: 80 },
         'src/paymentMethods/**': { lines: 80, functions: 80, branches: 80, statements: 80 },
         'src/creditCards/**': { lines: 80, functions: 80, branches: 80, statements: 80 },
