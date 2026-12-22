@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from 'expo-router'
 
-import { appCatalogApi, appExpenseApi } from '../api/appClient'
+import { appCatalogApi, appExpenseApi, appInvoiceLookupApi } from '../api/appClient'
 import { useSession } from '../auth/SessionProvider'
 import { ExpensesScreen } from '../screens/ExpensesScreen'
 import { ErrorState, LoadingState } from '../ui/StateViews'
@@ -20,6 +20,7 @@ export default function Expenses() {
       walletId={gate.wallet.id}
       expenseApi={appExpenseApi}
       catalogApi={appCatalogApi}
+      invoiceLookupApi={appInvoiceLookupApi}
       // The statement is paid from the card's statements, reached through the card list.
       onOpenCardPayment={() => router.push('/cards')}
     />

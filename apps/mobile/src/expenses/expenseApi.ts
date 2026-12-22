@@ -15,7 +15,15 @@ export type Expense = {
   paymentMethodNature: PaymentMethodNature | null
   creditCardId: string | null
   creditCardName: string | null
+  /** The NFC-e access key the expense was entered from (DEV-168), and how many of the invoice's items it keeps. */
+  invoiceAccessKey?: string | null
+  itemCount?: number
 }
+
+/** One item of the invoice an expense was entered from, as the tax authority lists it. */
+export type ExpenseItem = { description: string; quantity: string; unit: string | null; unitAmount: string; totalAmount: string }
+
+export type ExpenseDetail = Expense & { items: ExpenseItem[] }
 
 export type ExpenseInput = {
   amount: string
@@ -25,6 +33,8 @@ export type ExpenseInput = {
   subcategoryId: string | null
   paymentMethodId: string | null
   creditCardId: string | null
+  invoiceAccessKey?: string | null
+  items?: ExpenseItem[]
 }
 
 export type CreditCard = { id: string; nickname: string; closingDay: number; dueDay: number; isActive: boolean }
@@ -42,6 +52,7 @@ export function createExpenseApi(request: ApiClient) {
   return {
     list: (from: string, to: string) =>
       request<{ items: Expense[] }>(`/expenses?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+    get: (expenseId: string) => request<ExpenseDetail>(path(expenseId)),
     create: (input: ExpenseInput) => request<Expense>('/expenses', { method: 'POST', body: input }),
     update: (expenseId: string, input: ExpenseInput) => request<Expense>(path(expenseId), { method: 'PUT', body: input }),
     remove: (expenseId: string) => request<void>(path(expenseId), { method: 'DELETE' }),

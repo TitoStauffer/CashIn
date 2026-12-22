@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import type { CatalogApi } from '../catalog/catalogApi'
-import type { Expense, ExpenseApi } from '../expenses/expenseApi'
+import type { Expense, ExpenseApi, ExpenseItem } from '../expenses/expenseApi'
 import { ExpenseForm, loadExpenseOptions, type ExpenseOptions } from '../expenses/ExpenseForm'
+import { InvoiceEntry, InvoiceItems } from '../invoices/InvoiceEntry'
+import type { InvoiceLookupApi } from '../invoices/invoiceLookupApi'
 import { formatAmount } from '../money/amount'
 import { formatDate, monthOf, monthRange, todayIso } from '../period/period'
 import { FormMessage, formStyles, LinkButton, PrimaryButton } from '../ui/Form'
@@ -13,10 +15,16 @@ import { colors, spacing, typography } from '../ui/theme'
 import { messageOf, useActionRunner } from '../ui/useActionRunner'
 
 const LOAD_FAILED = 'Não foi possível carregar as despesas. Tente novamente.'
+export const ENTERED_FROM_INVOICE = 'Despesa registrada a partir da nota fiscal.'
+export const ITEMS_FAILED = 'Não foi possível carregar os itens da nota. Verifique sua conexão e tente novamente.'
+const ITEMS_GONE = 'Esta despesa não existe mais.'
 
 type Loaded = { key: string; expenses: Expense[]; options: ExpenseOptions }
 /** `null` closes the form; `{ expense: null }` is a new expense. */
 type Editing = { expense: Expense | null } | null
+/** The expense whose invoice items are open, in the wallet and month (`key`) it was opened in. */
+type OpenItems = { key: string; expenseId: string } | null
+type ItemsRead = { expenseId: string; items: ExpenseItem[] } | { expenseId: string; error: string }
 
 /** How an expense is named in its actions: amount, date and category, so two expenses of one day differ. */
 export function expenseName(expense: Expense): string {
@@ -38,12 +46,15 @@ export function ExpensesScreen({
   walletId,
   expenseApi,
   catalogApi,
+  invoiceLookupApi,
   now = new Date(),
   onOpenCardPayment,
 }: {
   walletId: string
   expenseApi: ExpenseApi
   catalogApi: CatalogApi
+  /** Entering an expense from an NFC-e QR code (DEV-172); without it the screen offers only the form. */
+  invoiceLookupApi?: InvoiceLookupApi
   now?: Date
   /** Opens where a card statement payment is registered, offered when a description reads like one. */
   onOpenCardPayment?: () => void
@@ -53,7 +64,24 @@ export function ExpensesScreen({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [editing, setEditing] = useState<Editing>(null)
+  const [scanning, setScanning] = useState(false)
+  const [openItems, setOpenItems] = useState<OpenItems>(null)
+  const [itemsRead, setItemsRead] = useState<ItemsRead | null>(null)
   const key = `${walletId}:${month}`
+  const openItemsId = openItems?.key === key ? openItems.expenseId : null
+
+  useEffect(() => {
+    if (!openItemsId) return
+    let current = true
+    expenseApi.get(openItemsId)
+      .then((detail) => { if (current) setItemsRead({ expenseId: openItemsId, items: detail.items }) })
+      .catch((error: unknown) => {
+        if (!current) return
+        const gone = error instanceof Error && 'status' in error && error.status === 404
+        setItemsRead({ expenseId: openItemsId, error: gone ? ITEMS_GONE : ITEMS_FAILED })
+      })
+    return () => { current = false }
+  }, [expenseApi, openItemsId])
 
   useEffect(() => {
     let current = true
@@ -81,6 +109,7 @@ export function ExpensesScreen({
   if (formKey !== key) {
     setFormKey(key)
     setEditing(null)
+    setScanning(false) // an open reading belongs to the wallet and month it started in
     setFeedback(null)
     setLoadError(null) // the previous wallet's or month's read error is not this one's
   }
@@ -113,7 +142,33 @@ export function ExpensesScreen({
         </View>
       ) : null}
 
-      {data && editing ? (
+      {data && scanning && invoiceLookupApi ? (
+        <View style={styles.card}>
+          <InvoiceEntry
+            key={walletId}
+            invoiceLookupApi={invoiceLookupApi}
+            expenseApi={expenseApi}
+            options={data.options}
+            onCancel={() => setScanning(false)}
+            onManualEntry={() => {
+              setScanning(false)
+              setEditing({ expense: null })
+            }}
+            onOpenExisting={(expenseId, date) => {
+              setScanning(false)
+              const target = date.slice(0, 7)
+              setMonth(target)
+              setOpenItems({ key: `${walletId}:${target}`, expenseId })
+            }}
+            onConfirmed={(expense) => {
+              setScanning(false)
+              setFeedback({ tone: 'info', message: ENTERED_FROM_INVOICE })
+              if (expense.date.slice(0, 7) === month) setOpenItems({ key, expenseId: expense.id })
+              refresh()
+            }}
+          />
+        </View>
+      ) : data && editing ? (
         <View style={styles.card}>
           <Text style={styles.primary} accessibilityRole="header">{editing.expense ? 'Editar despesa' : 'Nova despesa'}</Text>
           <ExpenseForm
@@ -138,7 +193,10 @@ export function ExpensesScreen({
           />
         </View>
       ) : (
-        <PrimaryButton label="Nova despesa" onPress={() => setEditing({ expense: null })} />
+        <>
+          <PrimaryButton label="Nova despesa" onPress={() => setEditing({ expense: null })} />
+          {invoiceLookupApi && data ? <LinkButton label="Escanear nota fiscal" onPress={() => { setFeedback(null); setScanning(true) }} /> : null}
+        </>
       )}
 
       {!data ? <LoadingState label="Carregando despesas…" /> : null}
@@ -150,6 +208,13 @@ export function ExpensesScreen({
             {formatDate(expense.date)} · {expense.categoryName}{expense.subcategoryName ? ` / ${expense.subcategoryName}` : ''} · {paymentLine(expense)}
           </Text>
           {expense.description ? <Text style={formStyles.body}>{expense.description}</Text> : null}
+          {expense.itemCount ? (
+            <LinkButton
+              label={`${openItemsId === expense.id ? 'Ocultar' : 'Ver'} itens da nota (${expense.itemCount}) da ${expenseName(expense)}`}
+              onPress={() => setOpenItems(openItemsId === expense.id ? null : { key, expenseId: expense.id })}
+            />
+          ) : null}
+          {openItemsId === expense.id ? <ExpenseItems read={itemsRead?.expenseId === expense.id ? itemsRead : null} /> : null}
           <View style={styles.actions}>
             <LinkButton label={`Editar ${expenseName(expense)}`} onPress={() => setEditing({ expense })} />
             <LinkButton label={`Excluir ${expenseName(expense)}`} onPress={() => confirmRemoval(expense)} />
@@ -158,6 +223,12 @@ export function ExpensesScreen({
       ))}
     </ScrollView>
   )
+}
+
+function ExpenseItems({ read }: { read: ItemsRead | null }) {
+  if (!read) return <Text style={styles.detail}>Carregando itens…</Text>
+  if ('error' in read) return <FormMessage tone="error" message={read.error} />
+  return <InvoiceItems items={read.items} />
 }
 
 const styles = StyleSheet.create({
