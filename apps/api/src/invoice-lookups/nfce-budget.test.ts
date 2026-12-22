@@ -62,7 +62,7 @@ test("reservations stop at the cap, warn once at 80% and give back what was not 
   const { spend, budget, warnings, changes, claimed } = await budgetWith(100, 20);
   const results = [];
   for (const lookup of claimed) results.push(await budget.reserve(lookup.id, lookup.attempts));
-  assert.deepEqual(results, [true, true, true, true, true]);
+  assert.deepEqual(results, ["reserved", "reserved", "reserved", "reserved", "reserved"]);
   assert.equal(spend.spent.get("2026-12-01"), 100);
   // Warned when 80 of 100 cents was reached, and not again.
   assert.equal(warnings.length, 1);
@@ -79,9 +79,11 @@ test("reservations stop at the cap, warn once at 80% and give back what was not 
 
 test("a reservation that would pass the cap is refused", async () => {
   const { spend, budget, claimed } = await budgetWith(50, 20);
-  assert.equal(await budget.reserve(claimed[0]!.id, 1), true);
-  assert.equal(await budget.reserve(claimed[1]!.id, 1), true);
-  assert.equal(await budget.reserve(claimed[2]!.id, 1), false);
+  assert.equal(await budget.reserve(claimed[0]!.id, 1), "reserved");
+  assert.equal(await budget.reserve(claimed[1]!.id, 1), "reserved");
+  assert.equal(await budget.reserve(claimed[2]!.id, 1), "capped");
+  // An attempt that no longer owns its lookup is told apart from the cap.
+  assert.equal(await budget.reserve(claimed[3]!.id, 2), "not_owned");
   assert.equal(spend.spent.get("2026-12-01"), 40);
 });
 

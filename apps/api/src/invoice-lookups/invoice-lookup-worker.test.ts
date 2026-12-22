@@ -240,3 +240,16 @@ test("an invoice already read for another wallet is reused without paying again"
   assert.equal(reused?.status, "ready");
   assert.deepEqual(reused?.draft, draftFor(KEY));
 });
+
+test("an attempt taken over before reserving is left to the worker that owns it, without a cap refusal", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const created = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
+  const provider = new ScriptedNfceProvider([]);
+  const { logger, entries } = recordingLogger();
+  const takenOver = { reserve: async () => "not_owned" as const, release: async () => {} };
+  await new InvoiceLookupWorker(repository, provider, takenOver, logger).runOnce();
+  assert.equal(provider.calls.length, 0);
+  assert.equal((await repository.find(WALLET, created.id))?.failureReason, null);
+  assert.ok(entries.some((entry) => entry.message === "Invoice lookup attempt taken over before reserving"));
+  assert.ok(!entries.some((entry) => entry.message === "Invoice lookup refused by the monthly cap"));
+});

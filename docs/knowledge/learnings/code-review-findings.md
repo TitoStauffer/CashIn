@@ -393,4 +393,14 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Prevenção:**
     - uma espera no desligamento só vale se o orquestrador der tempo para ela; confira o prazo do ambiente onde o código roda;
     - um prazo de reserva sempre vem com uma ficha que o dono apresenta ao gravar.
+- **Ocorrência no [PR #144](https://github.com/TitoStauffer/CashIn/pull/144#pullrequestreview-6451864233), DEV-170 (SHA `a90d657`, dois LOW):**
+  - **Problema 1:** a reserva do teto mensal devolvia só `true`/`false`. Quando a tentativa já tinha sido assumida por outro worker, o worker registrava "refused by the monthly cap" sem que o teto tivesse sido atingido.
+  - **Problema 2:** o aviso de leitura desligada citava o teto mesmo quando o motivo era o custo por consulta ausente ou inválido.
+  - **Impacto:** diagnóstico errado do gasto e da configuração. Dado e custo não eram afetados, porque o `markFailed` já era protegido pela ficha da tentativa.
+  - **Correção:**
+    - a reserva devolve `reserved`, `capped` ou `not_owned`;
+    - a tentativa assumida só é registrada como tal, sem falha;
+    - o aviso de configuração passou a ser genérico, mantendo o motivo no campo `reason`;
+    - teste e mutantes cobrem os dois ramos.
+  - **Prevenção:** quando a ficha da tentativa pode recusar uma operação, a recusa diz qual guarda a recusou. Uma resposta booleana que junta "não é mais sua" com "não cabe" produz log falso.
 

@@ -53,11 +53,11 @@ test("PostgreSQL keeps the monthly NFC-e spend within the cap under concurrency 
       repository.reserve(claims[0]!.id, claims[0]!.attempts, "2026-12-01", 30, 50),
       repository.reserve(claims[1]!.id, claims[1]!.attempts, "2026-12-01", 30, 50),
     ]);
-    assert.deepEqual([first.reserved, second.reserved].sort(), [false, true]);
+    assert.deepEqual([first.outcome, second.outcome].sort(), ["capped", "reserved"]);
     assert.equal(await spentIn("2026-12-01"), 30);
-    const winner = first.reserved ? claims[0]! : claims[1]!;
-    const loser = first.reserved ? claims[1]! : claims[0]!;
-    assert.equal((first.reserved ? second : first).spentCents, 30);
+    const winner = first.outcome === "reserved" ? claims[0]! : claims[1]!;
+    const loser = first.outcome === "reserved" ? claims[1]! : claims[0]!;
+    assert.equal((first.outcome === "reserved" ? second : first).spentCents, 30);
     // The refused one kept no reservation on its lookup.
     const reservations = await database.query<{ id: string; reserved_cents: number | null; reserved_month: string | null }>(
       "SELECT id, reserved_cents, to_char(reserved_month, 'YYYY-MM-DD') AS reserved_month FROM invoice_lookups WHERE id = ANY($1::uuid[])",
@@ -67,15 +67,15 @@ test("PostgreSQL keeps the monthly NFC-e spend within the cap under concurrency 
     assert.deepEqual(reservations.rows.find((row) => row.id === loser.id), { id: loser.id, reserved_cents: null, reserved_month: null });
 
     // Exactly at the cap is allowed; one cent past it is not.
-    assert.equal((await repository.reserve(loser.id, loser.attempts, "2026-12-01", 20, 50)).reserved, true);
-    assert.equal((await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2026-12-01", 1, 50)).reserved, false);
+    assert.equal((await repository.reserve(loser.id, loser.attempts, "2026-12-01", 20, 50)).outcome, "reserved");
+    assert.equal((await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2026-12-01", 1, 50)).outcome, "capped");
     assert.equal(await spentIn("2026-12-01"), 50);
 
     // A first reservation of a month is held to the cap too.
-    assert.equal((await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2027-03-01", 60, 50)).reserved, false);
+    assert.equal((await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2027-03-01", 60, 50)).outcome, "capped");
     assert.equal(await spentIn("2027-03-01"), 0);
     // The turn of the month frees the cap.
-    assert.deepEqual(await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2027-01-01", 30, 50), { reserved: true, spentCents: 30 });
+    assert.deepEqual(await repository.reserve(claims[2]!.id, claims[2]!.attempts, "2027-01-01", 30, 50), { outcome: "reserved", spentCents: 30 });
 
     // A release gives back to the month the reservation was taken from, once, and only for its own attempt.
     assert.equal(await repository.release(winner.id, winner.attempts + 1), null);
@@ -88,8 +88,8 @@ test("PostgreSQL keeps the monthly NFC-e spend within the cap under concurrency 
     await database.query("UPDATE invoice_lookups SET locked_until = now() - interval '1 second' WHERE id = $1", [claims[3]!.id]);
     const retaken = (await repository.claimNext(120))!;
     assert.equal(retaken.id, claims[3]!.id);
-    assert.equal((await repository.reserve(claims[3]!.id, claims[3]!.attempts, "2027-01-01", 1, 50)).reserved, false);
-    assert.equal((await repository.reserve(retaken.id, retaken.attempts, "2027-01-01", 1, 50)).reserved, true);
+    assert.equal((await repository.reserve(claims[3]!.id, claims[3]!.attempts, "2027-01-01", 1, 50)).outcome, "not_owned");
+    assert.equal((await repository.reserve(retaken.id, retaken.attempts, "2027-01-01", 1, 50)).outcome, "reserved");
     assert.equal(await spentIn("2027-01-01"), 31);
 
     // A ready invoice of any wallet is found by its key; failed or expired ones are not.

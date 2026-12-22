@@ -46,7 +46,7 @@ const app = createApp(database, {
 
 const port = Number(process.env.PORT ?? 3000);
 
-if (!nfceSetup.enabled && nfceSetup.reason) app.log.warn({ reason: nfceSetup.reason }, "Invoice reading is off: the monthly cap is not configured");
+if (!nfceSetup.enabled && nfceSetup.reason) app.log.warn({ reason: nfceSetup.reason }, "Invoice reading is off: the NFC-e budget configuration is not valid");
 const invoiceLookupWorker = nfceSetup.enabled
   ? new InvoiceLookupWorker(
     invoiceLookupRepository,

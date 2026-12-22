@@ -122,7 +122,7 @@ export function draftFor(accessKey: string): InvoiceDraft {
 }
 
 // A budget that never refuses, for tests that are not about the monthly cap.
-export const openBudget: LookupBudget = { reserve: async () => true, release: async () => {} };
+export const openBudget: LookupBudget = { reserve: async () => "reserved", release: async () => {} };
 
 // In-memory monthly spend with the same rules as the PostgreSQL one: the reservation is refused past the cap or
 // for an attempt that no longer owns the lookup, and the release gives back to the month it was taken from.
@@ -135,12 +135,11 @@ export class MemoryNfceSpendRepository implements NfceSpendRepository {
   async reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number) {
     const lookup = this.lookups.lookups.get(lookupId);
     const current = this.spent.get(month) ?? 0;
-    if (!lookup || lookup.status !== "pending" || lookup.attempts !== attempt || current + costCents > capCents) {
-      return { reserved: false, spentCents: current };
-    }
+    if (!lookup || lookup.status !== "pending" || lookup.attempts !== attempt) return { outcome: "not_owned" as const, spentCents: current };
+    if (current + costCents > capCents) return { outcome: "capped" as const, spentCents: current };
     this.spent.set(month, current + costCents);
     this.reservations.set(lookupId, { attempt, month, cents: costCents });
-    return { reserved: true, spentCents: current + costCents };
+    return { outcome: "reserved" as const, spentCents: current + costCents };
   }
 
   async release(lookupId: string, attempt: number) {

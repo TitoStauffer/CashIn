@@ -117,8 +117,22 @@
       "id": "worker-cap-enforced",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
-      "find": "if (!await this.budget.reserve(claimed.id, claimed.attempts)) {",
-      "replace": "if (!await this.budget.reserve(claimed.id, claimed.attempts) && false) {",
+      "find": "if (reservation === \"capped\") {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-taken-over-not-capped",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (reservation === \"not_owned\") {",
+      "replace": "if (reservation === \"not_owned\" && false) {",
       "command": [
         "npx",
         "tsx",
@@ -215,8 +229,8 @@
       "id": "repo-reserve-own-attempt",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
-      "find": "const reserved = (owned.rowCount ?? 0) === 1 && spend.rows.length === 1;",
-      "replace": "const reserved = spend.rows.length === 1;",
+      "find": "if ((owned.rowCount ?? 0) !== 1) throw new ReservationRefused(\"not_owned\");",
+      "replace": "if (false) throw new ReservationRefused(\"not_owned\");",
       "command": [
         "npx",
         "tsx",
@@ -306,6 +320,20 @@
         "tsx",
         "--test",
         "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-tells-not-owned-apart",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "return outcome;",
+      "replace": "return outcome === \"not_owned\" ? \"capped\" : outcome;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
       ],
       "timeoutSeconds": 300
     }

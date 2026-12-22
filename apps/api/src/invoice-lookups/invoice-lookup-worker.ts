@@ -1,3 +1,4 @@
+import type { ReservationOutcome } from "./nfce-budget.js";
 import type { InvoiceLookupRepository, NfceProvider, NfceProviderResult } from "./invoice-lookups.types.js";
 
 // Consults pending invoice lookups one at a time (DEV-169). Each attempt is bounded by a timeout, a
@@ -19,7 +20,7 @@ export interface WorkerLogger {
 // The monthly cap on paid consultations (DEV-170, NfceBudget). An attempt calls the provider only after
 // reserving its cost, and gives it back when the provider states it did not charge.
 export interface LookupBudget {
-  reserve(lookupId: string, attempt: number): Promise<boolean>;
+  reserve(lookupId: string, attempt: number): Promise<ReservationOutcome>;
   release(lookupId: string, attempt: number): Promise<void>;
 }
 
@@ -56,7 +57,12 @@ export class InvoiceLookupWorker {
         this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup ready from a previous consultation");
         continue;
       }
-      if (!await this.budget.reserve(claimed.id, claimed.attempts)) {
+      const reservation = await this.budget.reserve(claimed.id, claimed.attempts);
+      if (reservation === "not_owned") {
+        this.logger.info({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup attempt taken over before reserving");
+        continue;
+      }
+      if (reservation === "capped") {
         await this.repository.markFailed(claimed.id, claimed.attempts, "budget_exhausted");
         this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup refused by the monthly cap");
         continue;

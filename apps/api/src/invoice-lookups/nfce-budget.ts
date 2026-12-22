@@ -43,10 +43,13 @@ export function monthInSaoPaulo(instant: Date): string {
   return `${year}-${month}-01`;
 }
 
+// "capped": the cost does not fit in the month; "not_owned": the lookup is no longer pending on this attempt.
+export type ReservationOutcome = "reserved" | "capped" | "not_owned";
+
 export interface NfceSpendRepository {
   // Adds costCents to the month's spend and records it on the lookup's current attempt, only while the spend
   // stays within capCents and the lookup is still pending on that attempt. One atomic step.
-  reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number): Promise<{ reserved: boolean; spentCents: number }>;
+  reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number): Promise<{ outcome: ReservationOutcome; spentCents: number }>;
   // Gives back what the lookup's current attempt reserved, to the month it was reserved in.
   release(lookupId: string, attempt: number): Promise<{ month: string; spentCents: number } | null>;
 }
@@ -68,16 +71,16 @@ export class NfceBudget {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  // True when the attempt may call the provider.
-  async reserve(lookupId: string, attempt: number): Promise<boolean> {
+  // Only a "reserved" attempt may call the provider.
+  async reserve(lookupId: string, attempt: number): Promise<ReservationOutcome> {
     const month = monthInSaoPaulo(this.now());
-    const { reserved, spentCents } = await this.repository.reserve(lookupId, attempt, month, this.config.costCents, this.config.capCents);
+    const { outcome, spentCents } = await this.repository.reserve(lookupId, attempt, month, this.config.costCents, this.config.capCents);
     this.spendMetrics?.spendChanged(month, spentCents, this.config.capCents);
     const warningCents = this.config.capCents * WARNING_SHARE;
-    if (reserved && spentCents >= warningCents && spentCents - this.config.costCents < warningCents) {
+    if (outcome === "reserved" && spentCents >= warningCents && spentCents - this.config.costCents < warningCents) {
       this.logger.warn({ month, spentCents, capCents: this.config.capCents }, "NFC-e monthly spend reached 80% of the cap");
     }
-    return reserved;
+    return outcome;
   }
 
   async release(lookupId: string, attempt: number): Promise<void> {

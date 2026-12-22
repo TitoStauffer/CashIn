@@ -1,5 +1,5 @@
 import type { Database } from "../database.js";
-import type { NfceSpendRepository } from "./nfce-budget.js";
+import type { NfceSpendRepository, ReservationOutcome } from "./nfce-budget.js";
 import type {
   ClaimedInvoiceLookup, InvoiceDraft, InvoiceLookup, InvoiceLookupFailureReason, InvoiceLookupRepository, InvoiceLookupStatus,
 } from "./invoice-lookups.types.js";
@@ -160,7 +160,7 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
     return result.rows[0]?.draft ?? null;
   }
 
-  async reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number): Promise<{ reserved: boolean; spentCents: number }> {
+  async reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number): Promise<{ outcome: ReservationOutcome; spentCents: number }> {
     return this.database.transaction(async (transaction) => {
       // The lookup must still be pending on this attempt; a worker whose lease was taken over reserves nothing.
       const owned = await transaction.query(
@@ -168,6 +168,7 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
          WHERE id = $1 AND status = 'pending' AND attempts = $2`,
         [lookupId, attempt, month, costCents],
       );
+      if ((owned.rowCount ?? 0) !== 1) throw new ReservationRefused("not_owned");
       // One statement adds the cost only while the month stays within the cap: concurrent reservations take the
       // month's row lock in turn and each one sees the total the previous one wrote.
       const spend = await transaction.query<{ spent_cents: number }>(
@@ -178,12 +179,11 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
          RETURNING spent_cents`,
         [month, costCents, capCents],
       );
-      const reserved = (owned.rowCount ?? 0) === 1 && spend.rows.length === 1;
-      if (!reserved) throw new ReservationRefused();
-      return { reserved: true, spentCents: spend.rows[0]!.spent_cents };
+      if (spend.rows.length !== 1) throw new ReservationRefused("capped");
+      return { outcome: "reserved" as const, spentCents: spend.rows[0]!.spent_cents };
     }).catch(async (error: unknown) => {
       if (!(error instanceof ReservationRefused)) throw error;
-      return { reserved: false, spentCents: await this.monthSpent(month) };
+      return { outcome: error.outcome, spentCents: await this.monthSpent(month) };
     });
   }
 
@@ -223,4 +223,9 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
 }
 
 // Raised inside the reservation transaction so it rolls back the lookup's reservation when the cap refuses.
-class ReservationRefused extends Error {}
+// Rolls the reservation's transaction back and carries why it was refused.
+class ReservationRefused extends Error {
+  constructor(readonly outcome: "capped" | "not_owned") {
+    super(outcome);
+  }
+}
