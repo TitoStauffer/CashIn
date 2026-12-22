@@ -122,3 +122,59 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.invoice-entry__status:empty {
+  display: none;
+}
+
+.invoice-entry__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.invoice-entry__summary dt {
+  font-size: 0.8rem;
+  color: var(--text-muted, #5b6472);
+}
+
+.invoice-entry__summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.invoice-items {
+  list-style: none;
+  margin: 0.5rem 0 1rem;
+  padding: 0;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.invoice-items li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border-subtle, #e3e7ee);
+}
+
+.invoice-items__quantity {
+  color: var(--text-muted, #5b6472);
+}
+
+.expense-card__items {
+  flex-basis: 100%;
+  margin-top: 0.75rem;
+}
+
+.expense-card__items h3 {
+  font-size: 0.95rem;
+  margin: 0 0 0.25rem;
+}
+
+/* The invoice items open below the card's row, so only a card that shows them wraps. */
+.expense-card:has(.expense-card__items) {
+  flex-wrap: wrap;
+}

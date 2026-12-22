@@ -15,9 +15,22 @@ export type Expense = {
   creditCardId?: string | null
   creditCardStatementId?: string | null
   creditCardName?: string | null
+  /** The NFC-e access key the expense was entered from (DEV-168), and how many of the invoice's items it keeps. */
+  invoiceAccessKey?: string | null
+  itemCount?: number
   createdAt: string
   updatedAt: string
 }
+
+export type ExpenseItem = {
+  description: string
+  quantity: string
+  unit: string | null
+  unitAmount: string
+  totalAmount: string
+}
+
+export type ExpenseDetail = Expense & { items: ExpenseItem[] }
 
 export type ExpenseInput = {
   amount: string
@@ -27,6 +40,8 @@ export type ExpenseInput = {
   subcategoryId?: string | null
   paymentMethodId?: string | null
   creditCardId?: string | null
+  invoiceAccessKey?: string | null
+  items?: ExpenseItem[]
 }
 
 type ExpenseListResponse = { items: Expense[] }
@@ -57,6 +72,10 @@ export const expensesApi = {
 
   create(input: ExpenseInput) {
     return request<Expense>('/expenses', { method: 'POST', body: JSON.stringify(input) })
+  },
+
+  get(expenseId: string, signal?: AbortSignal) {
+    return request<ExpenseDetail>(expensePath(expenseId), { signal })
   },
 
   update(expenseId: string, input: ExpenseInput) {

@@ -15,6 +15,8 @@ import { MonthYearSelector } from '../period/MonthYearSelector'
 import { formatMonth, getMonthRange } from '../period/month'
 import { formatBrazilianCurrency, formatBrazilianCurrencyInput, hasInvalidBrazilianCurrencyInput, maskBrazilianCurrencyInput, parseBrazilianCurrencyInput } from '../money/currency'
 import { getInitialMonth } from '../period/recordLinks'
+import { InvoiceEntry, InvoiceItemList } from '../invoices/InvoiceEntry'
+import type { ExpenseItem } from './expensesApi'
 import './ExpensesPage.css'
 
 type ExpenseEditor = {
@@ -74,6 +76,11 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
   const [amountInput, setAmountInput] = useState('')
   const [amountInputInvalid, setAmountInputInvalid] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const [isInvoiceEntryOpen, setIsInvoiceEntryOpen] = useState(false)
+  // The expense whose invoice items are open, and their items once loaded. A link to an expense
+  // (`?expenseId=`), such as the shortcut to an invoice already entered, opens it on arrival.
+  const [openItemsExpenseId, setOpenItemsExpenseId] = useState(() => new URLSearchParams(window.location.search).get('expenseId'))
+  const [openItems, setOpenItems] = useState<{ expenseId: string; items: ExpenseItem[] } | { expenseId: string; error: string } | null>(null)
   // The trimmed description the API last said reads like a card statement payment, and the wallet it was asked in
   // (the answer depends on that wallet's cards). The warning is derived from it instead of kept as a flag, so it only
   // shows while the field still holds exactly that text in that wallet: an answer about an older description or
@@ -117,8 +124,12 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
       .then(([categoryResponse, paymentMethodResponse, creditCardResponse, expenseResponse]) => {
         if (controller.signal.aborted) return
         if (lastLoadedWalletId.current !== activeWalletId) {
-          if (lastLoadedWalletId.current) setCategoryFilter('')
+          if (lastLoadedWalletId.current) {
+            setCategoryFilter('')
+            setOpenItemsExpenseId(null)
+          }
           setEditor(null)
+          setIsInvoiceEntryOpen(false)
           setAmountInput('')
           setAmountInputInvalid(false)
           setFormError('')
@@ -146,6 +157,20 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
 
   const isWalletLoading = loadedWalletId !== activeWalletId
 
+  useEffect(() => {
+    if (!openItemsExpenseId) return
+    const controller = new AbortController()
+    expensesApi.get(openItemsExpenseId, controller.signal)
+      .then((detail) => {
+        if (!controller.signal.aborted) setOpenItems({ expenseId: detail.id, items: detail.items })
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return
+        setOpenItems({ expenseId: openItemsExpenseId, error: getErrorMessage(error, 'load') })
+      })
+    return () => controller.abort()
+  }, [openItemsExpenseId, activeWalletId])
+
   const selectedCategory = categories.find((category) => category.id === editor?.categoryId)
   const availableSubcategories = selectedCategory?.subcategories ?? []
   const visibleRecords = expenses.filter((item) => !categoryFilter || item.categoryId === categoryFilter)
@@ -158,6 +183,7 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
 
   function startCreate() {
     resetMessages()
+    setIsInvoiceEntryOpen(false)
     setAmountInput('')
     setAmountInputInvalid(false)
     const day = Math.min(new Date().getDate(), Number(range.to.slice(-2)))
@@ -175,6 +201,7 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
 
   function startEdit(expense: Expense) {
     resetMessages()
+    setIsInvoiceEntryOpen(false)
     setAmountInput(formatBrazilianCurrencyInput(expense.amount))
     setAmountInputInvalid(false)
     setEditor({
@@ -204,6 +231,24 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
     } catch {
       setLoadError('A alteração da despesa foi concluída, mas não foi possível atualizar a lista. Use Tentar novamente para consultar os registros.')
     }
+  }
+
+  function startInvoiceEntry() {
+    closeEditor()
+    setIsInvoiceEntryOpen(true)
+  }
+
+  async function handleInvoiceConfirmed(expense: Expense) {
+    setIsInvoiceEntryOpen(false)
+    setSuccessMessage('Despesa registrada a partir da nota fiscal.')
+    // The month on screen may not be the invoice's: the list then simply does not show it.
+    if (expense.date.startsWith(month)) setOpenItemsExpenseId(expense.id)
+    await reloadExpenses()
+  }
+
+  function toggleItems(expenseId: string) {
+    setOpenItems(null)
+    setOpenItemsExpenseId((current) => current === expenseId ? null : expenseId)
   }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
@@ -286,6 +331,7 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
     setLoadError('')
     setMonth(selectedMonth)
     closeEditor()
+    setIsInvoiceEntryOpen(false)
   }
 
   return (
@@ -302,6 +348,9 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
             </div>
             <button className="expenses-primary-button" type="button" onClick={startCreate} disabled={isSaving || isLoading || isWalletLoading || !!loadError || categories.length === 0} aria-describedby={categories.length === 0 && !isLoading && !isWalletLoading && !loadError ? 'expense-category-prerequisite' : undefined}>
               <span aria-hidden="true">＋</span> Nova despesa
+            </button>
+            <button className="expenses-secondary-button" type="button" onClick={startInvoiceEntry} disabled={isSaving || isLoading || isWalletLoading || !!loadError || categories.length === 0}>
+              Lançar pela nota fiscal
             </button>
           </div>
 
@@ -468,6 +517,18 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
             </form>
           )}
 
+          {isInvoiceEntryOpen && !isWalletLoading && (
+            <InvoiceEntry
+              key={activeWalletId ?? ''}
+              categories={categories}
+              paymentMethods={paymentMethods}
+              creditCards={creditCards}
+              onConfirmed={(created) => void handleInvoiceConfirmed(created)}
+              onManualEntry={startCreate}
+              onCancel={() => setIsInvoiceEntryOpen(false)}
+            />
+          )}
+
           {loadError && !isWalletLoading ? (
             <div className="expenses-state-card" role="alert">
               <span className="expenses-state-icon" aria-hidden="true">!</span>
@@ -492,7 +553,7 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
               </div>
               <ul className="expense-list" aria-label={`Despesas de ${formatMonth(month)}`}>
                 {visibleRecords.map((expense) => (
-                  <li className="expense-card" key={expense.id}>
+                  <li className="expense-card" key={expense.id} id={`expense-${expense.id}`}>
                     <div className="expense-card__main">
                       <span className="expense-card__marker" aria-hidden="true" />
                       <div className="expense-card__details">
@@ -503,10 +564,27 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
                     <div className="expense-card__side">
                       <strong>{formatAmount(expense.amount)}</strong>
                       <div className="expense-card__actions">
+                        {(expense.itemCount ?? 0) > 0 && (
+                          <button type="button" className="expense-text-action" onClick={() => toggleItems(expense.id)} aria-expanded={openItemsExpenseId === expense.id} aria-controls={`expense-items-${expense.id}`}>
+                            Itens da nota ({expense.itemCount})
+                          </button>
+                        )}
                         <button type="button" className="expense-text-action" onClick={() => startEdit(expense)} disabled={isSaving} aria-label={`Editar despesa ${expense.description || expense.categoryName}`}>Editar</button>
                         <button type="button" className="expense-text-action expense-text-action--danger" onClick={() => void handleDelete(expense)} disabled={isSaving} aria-label={`Excluir despesa ${expense.description || expense.categoryName}`}>Excluir</button>
                       </div>
                     </div>
+                    {openItemsExpenseId === expense.id && (expense.itemCount ?? 0) > 0 && (
+                      <div className="expense-card__items" id={`expense-items-${expense.id}`}>
+                        <h3 id={`expense-items-title-${expense.id}`}>Itens da nota fiscal</h3>
+                        {openItems?.expenseId !== expense.id ? (
+                          <p role="status">Carregando os itens…</p>
+                        ) : 'error' in openItems ? (
+                          <p role="alert">{openItems.error}</p>
+                        ) : (
+                          <InvoiceItemList items={openItems.items} labelledBy={`expense-items-title-${expense.id}`} />
+                        )}
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

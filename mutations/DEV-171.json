@@ -1,0 +1,173 @@
+{
+  "ticket": "DEV-171",
+  "mutations": [
+    {
+      "id": "entry-already-entered-blocks-confirm",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "disabled={isConfirming || !!existingExpenseId}>",
+      "replace": "disabled={isConfirming}>",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-conflict-reads-existing",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "if (status === 409) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-card-required",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "if (method?.nature === 'credit_card' && !creditCardId) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-api-messages-shown",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "(status === 400 || status === 429 || status === 503)",
+      "replace": "(status === 400)",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-poll-stops-on-close",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "window.clearTimeout(timer)",
+      "replace": "void timer",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-focus-review",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "if (readyLookup) reviewHeadingRef.current?.focus()",
+      "replace": "if (false) reviewHeadingRef.current?.focus()",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-suggested-category",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "setCategoryId(suggested || categories[0]?.id || '')",
+      "replace": "setCategoryId(categories[0]?.id || '')",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-quantity-integer",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "item.quantity.includes('.') ?",
+      "replace": "true ?",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-ended-shows-api-message",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "setPhase({ kind: 'ended', message: lookup.message ||",
+      "replace": "setPhase({ kind: 'ended', message: ''||",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "page-wallet-closes-entry",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "          setIsInvoiceEntryOpen(false)",
+      "replace": "          void 0",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "page-link-opens-items",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "new URLSearchParams(window.location.search).get('expenseId')",
+      "replace": "null",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "page-items-only-with-invoice",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "{(expense.itemCount ?? 0) > 0 && (",
+      "replace": "{true && (",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}
