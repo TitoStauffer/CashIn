@@ -94,6 +94,10 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Correção:** a entrada é remontada por carteira, e a confirmação que termina depois do desmonte não chama `onConfirmed`. Há teste na tela e mutante.
   - **Prevenção:** toda continuação assíncrona de uma ação iniciada numa carteira confere, ao voltar, se ainda está na mesma carteira, inclusive o sucesso, não só os dados exibidos.
   - **Armadilha de teste:** a carteira escolhida fica salva por usuário entre os testes. Um teste que troca de carteira escolhe a que não está ativa e espera o seletor mudar, senão a "troca" não acontece e o teste prova outra coisa.
+- **Ocorrência no [PR #146](https://github.com/TitoStauffer/CashIn/pull/146#pullrequestreview-6453417922), DEV-172 (SHA `aabd5da`, LOW):**
+  - **Problema:** ao fechar e reabrir os itens da nota de uma despesa no app, a leitura anterior, inclusive um erro, aparecia até a nova leitura terminar.
+  - **Correção:** abrir ou fechar os itens descarta a leitura anterior. Há teste com a releitura pendente e mutante.
+  - **Prevenção:** o resultado guardado de uma leitura vale só para a abertura que o pediu. Reabrir é uma leitura nova e começa em "carregando", mesmo quando o alvo é o mesmo.
 
 ## 6. Migrações devem preservar personalizações e semântica
 

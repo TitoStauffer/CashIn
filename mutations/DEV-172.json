@@ -1,0 +1,213 @@
+{
+  "ticket": "DEV-172",
+  "mutations": [
+    {
+      "id": "scanner-reports-first-code-once",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/QrScanner.tsx",
+      "find": "if (reported.current || !data) return",
+      "replace": "if (!data) return",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/QrScanner.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "scanner-denied-is-not-asked-again",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/QrScanner.tsx",
+      "find": "const canAsk = permission.canAskAgain && permission.status !== 'denied'",
+      "replace": "const canAsk = permission.canAskAgain",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/QrScanner.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-confirmation-not-reported-after-unmount",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "if (mounted.current) onConfirmed(expense)",
+      "replace": "onConfirmed(expense)",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-409-blocks-even-without-existing-id",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "const blocked = !!existingExpenseId || enteredMeanwhile",
+      "replace": "const blocked = !!existingExpenseId",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-409-detected",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "error.status === 409",
+      "replace": "error.status === 4090",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-credit-requires-card",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "if (isCredit && !creditCardId) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-empty-link-refused",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "if (!content) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-sends-access-key",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "invoiceAccessKey: draft.invoiceAccessKey,",
+      "replace": "invoiceAccessKey: null,",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-sends-items",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "items: draft.items,",
+      "replace": "items: [],",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-suggestion-only-from-wallet",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "options.categories.some((category) => category.id === lookup.suggestedCategoryId) ? lookup.suggestedCategoryId! : ''",
+      "replace": "lookup.suggestedCategoryId ?? ''",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-pending-keeps-polling",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "}, [pendingId, phase, pollIntervalMs, invoiceLookupApi, settle])",
+      "replace": "}, [pendingId, pollIntervalMs, invoiceLookupApi, settle])",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-refused-link-stays-to-fix",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/invoices/InvoiceEntry.tsx",
+      "find": "if (previous === 'paste') {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "jest",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "screen-items-open-only-in-shown-month",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/screens/ExpensesScreen.tsx",
+      "find": "if (expense.date.slice(0, 7) === month) setOpenItems",
+      "replace": "setOpenItems",
+      "command": [
+        "npx",
+        "jest",
+        "src/screens/ExpensesScreen.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "screen-wallet-change-closes-entry",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/screens/ExpensesScreen.tsx",
+      "find": "setScanning(false) // an open reading belongs",
+      "replace": "// an open reading belongs",
+      "command": [
+        "npx",
+        "jest",
+        "src/screens/ExpensesScreen.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "screen-missing-expense-says-so",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/screens/ExpensesScreen.tsx",
+      "find": "error: gone ? ITEMS_GONE : ITEMS_FAILED",
+      "replace": "error: ITEMS_FAILED",
+      "command": [
+        "npx",
+        "jest",
+        "src/screens/ExpensesScreen.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "screen-reopened-items-drop-last-read",
+      "package": "apps/mobile",
+      "file": "apps/mobile/src/screens/ExpensesScreen.tsx",
+      "find": "setItemsRead(null)",
+      "replace": "void 0",
+      "command": [
+        "npx",
+        "jest",
+        "src/screens/ExpensesScreen.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # Movimentações, saldos e metas
 
 **Status:** implementado
-**Última revisão:** 21/12/2026
+**Última revisão:** 22/12/2026
 
 ## Entradas
 
@@ -29,7 +29,8 @@ As despesas pertencem a uma carteira e podem usar uma forma de pagamento cadastr
   - **Devolução:** o custo volta ao mês em que foi reservado só quando o fornecedor declara `billable: false`. Na dúvida, fica gasto.
   - **Mesma nota:** um rascunho pronto da mesma chave em qualquer carteira é reaproveitado sem custo.
   - **Liga e desliga:** a leitura só liga com token, custo e teto válidos (`nfce-setup.ts`).
-- **Lançar pela nota na Web (DEV-171):** a pessoa cola o link do QR code, revisa o rascunho e confirma. Estabelecimento, data, total e itens vêm da nota e não são editados; a categoria e a forma de pagamento são escolhidas na revisão. Uma nota já lançada na carteira não pode ser confirmada de novo. Sem leitura por câmera na Web, que fica com o app (DEV-172).
+- **Lançar pela nota na Web (DEV-171):** a pessoa cola o link do QR code, revisa o rascunho e confirma. Estabelecimento, data, total e itens vêm da nota e não são editados; a categoria e a forma de pagamento são escolhidas na revisão. Uma nota já lançada na carteira não pode ser confirmada de novo. Sem leitura por câmera na Web, que fica com o app.
+- **Lançar pela nota no app (DEV-172):** a câmera lê o QR code (ou a pessoa cola o link, quando nega a permissão), e o resto é o fluxo da Web: mesmos estados, mesma revisão, mesma regra de nota já lançada. A leitura num aparelho real é verificação manual.
 
 ## Metas
 

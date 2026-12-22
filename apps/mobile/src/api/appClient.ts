@@ -8,6 +8,7 @@ import { createExpenseApi, type ExpenseApi } from '../expenses/expenseApi'
 import { createGoalApi, type GoalApi } from '../goals/goalApi'
 import { createImportApi, type ImportApi } from '../imports/importApi'
 import { createIncomeApi, type IncomeApi } from '../incomes/incomeApi'
+import { createInvoiceLookupApi, type InvoiceLookupApi } from '../invoices/invoiceLookupApi'
 import { tokenStorage } from '../auth/tokenStorage'
 import { resolveApiBaseUrl } from '../config/apiUrl'
 import { getActiveWalletId } from '../wallets/activeWallet'
@@ -67,3 +68,4 @@ export const appDashboardApi: DashboardApi = createDashboardApi(lazyClient)
 export const appCreditCardApi: CreditCardApi = createCreditCardApi(lazyClient)
 export const appGoalApi: GoalApi = createGoalApi(lazyClient)
 export const appImportApi: ImportApi = createImportApi(lazyClient)
+export const appInvoiceLookupApi: InvoiceLookupApi = createInvoiceLookupApi(lazyClient)

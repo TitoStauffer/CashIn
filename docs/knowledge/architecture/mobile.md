@@ -1,7 +1,7 @@
 # Arquitetura do Mobile
 
 **Status:** confirmado
-**Última revisão:** 19/11/2026
+**Última revisão:** 22/12/2026
 
 ## Organização
 
@@ -69,6 +69,16 @@ O app fica em `apps/mobile`, com Expo SDK 58, React Native e TypeScript estrito,
 - **Formulário compartilhado:** `src/expenses/ExpenseForm.tsx` serve à lista e ao lançamento rápido. No modo compacto mostra só valor, categoria e forma de pagamento, e a data é a de hoje. Depois de lançar, o lançamento rápido começa vazio de novo, pronto para a próxima despesa.
 - **Forma de pagamento:** uma despesa nova só oferece formas e cartões ativos, como a API exige. A edição mantém a forma e o cartão que a despesa já tem, mesmo inativos. No crédito, o cartão é obrigatório antes de chamar a API (com a mesma mensagem dela). Ao trocar para outra forma, um cartão escolhido antes é descartado, porque a API recusa cartão fora do crédito.
 - **Saldo de benefício:** a API não recusa despesa por falta de saldo; ela atribui a despesa ao saldo da natureza da forma (dinheiro, VA/VR ou AHO). O formulário diz qual saldo a forma escolhida reduz, sem inventar um bloqueio que a API não tem.
+
+## Lançar pela nota fiscal (DEV-172)
+
+- **Onde:** o link "Escanear nota fiscal" da tela de despesas abre `src/invoices/InvoiceEntry.tsx`. A consulta segue `src/invoices/invoiceLookupApi.ts` (`POST /invoice-lookups` e `GET /invoice-lookups/:id`, na carteira ativa), e a confirmação é o `POST /expenses` com a chave e os itens da nota.
+- **Câmera:** `src/invoices/QrScanner.tsx` usa o `expo-camera`, só com leitura de QR code, sem microfone e sem gravar áudio no Android. O texto do pedido de permissão está no `app.json`. Antes de pedir, a tela explica para que serve a câmera. Com a permissão negada, a tela não trava: oferece colar o link do QR code e lembra que dá para liberar a câmera nos ajustes. Só o primeiro código lido é enviado, porque a câmera continua lendo o mesmo código enquanto ele fica à vista.
+- **Estados:** são os da Web (DEV-171): pendente (consultado de novo a cada 2 s), pronto, falhou, limite atingido e nota já lançada. A mensagem mostrada é sempre a da API. Toda regra fica na API: o app não valida o QR code nem soma os itens.
+- **Revisão:** estabelecimento, data, total e itens vêm da nota e não são editados. A categoria sugerida pela API vem marcada; a forma de pagamento e o cartão de crédito são escolhidos na revisão. Uma nota já lançada na carteira não pode ser confirmada e oferece ver a despesa lançada, que abre o mês dela com os itens. Um `409` na confirmação também bloqueia, mesmo que a releitura da consulta falhe.
+- **Carteira e mês:** a entrada pertence à carteira e ao mês em que abriu. Trocar um dos dois fecha a entrada, e uma confirmação que termina depois disso não anuncia sucesso nem abre itens na tela nova.
+- **Itens na lista:** uma despesa com `itemCount` maior que zero oferece "Ver itens da nota (N)", que busca `GET /expenses/:id`. Depois de confirmar, os itens da despesa nova abrem se ela for do mês mostrado.
+- **Fora do teste automatizado:** a leitura num aparelho real. Os testes simulam a câmera, e a verificação manual fica com o Tito.
 
 ## Dashboard (DEV-147)
 
@@ -154,6 +164,10 @@ A API precisa estar acessível pelo celular. O `docker compose up` publica a por
 - [`apps/mobile/src/screens/IncomesScreen.tsx`](../../../apps/mobile/src/screens/IncomesScreen.tsx)
 - [`apps/mobile/src/expenses/expenseApi.ts`](../../../apps/mobile/src/expenses/expenseApi.ts)
 - [`apps/mobile/src/expenses/ExpenseForm.tsx`](../../../apps/mobile/src/expenses/ExpenseForm.tsx)
+- [`apps/mobile/src/invoices/InvoiceEntry.tsx`](../../../apps/mobile/src/invoices/InvoiceEntry.tsx)
+- [`apps/mobile/src/invoices/QrScanner.tsx`](../../../apps/mobile/src/invoices/QrScanner.tsx)
+- [`apps/mobile/src/invoices/invoiceLookupApi.ts`](../../../apps/mobile/src/invoices/invoiceLookupApi.ts)
+- [`apps/mobile/app.json`](../../../apps/mobile/app.json) — texto do pedido de permissão da câmera
 - [`apps/mobile/src/dashboard/dashboardApi.ts`](../../../apps/mobile/src/dashboard/dashboardApi.ts)
 - [`apps/mobile/src/dashboard/dashboardView.ts`](../../../apps/mobile/src/dashboard/dashboardView.ts)
 - [`apps/mobile/src/cards/creditCardApi.ts`](../../../apps/mobile/src/cards/creditCardApi.ts)
@@ -166,7 +180,7 @@ A API precisa estar acessível pelo celular. O `docker compose up` publica a por
 - [`docs/dashboard-summary-contract.md`](../../dashboard-summary-contract.md) — contrato do resumo que o dashboard mostra sem recalcular
 - [`apps/mobile/src/money/amount.ts`](../../../apps/mobile/src/money/amount.ts)
 - [`apps/mobile/src/wallets/activeWalletGate.ts`](../../../apps/mobile/src/wallets/activeWalletGate.ts)
-- [`docs/api.md`](../../api.md) — contrato das rotas de carteira, convites, membros, link de acesso e solicitações que `walletApi.ts` segue, das categorias e formas de pagamento que `catalogApi.ts` segue, das entradas que `incomeApi.ts` segue, e das despesas e cartões que `expenseApi.ts` segue
+- [`docs/api.md`](../../api.md) — contrato das rotas de carteira, convites, membros, link de acesso e solicitações que `walletApi.ts` segue, das categorias e formas de pagamento que `catalogApi.ts` segue, das entradas que `incomeApi.ts` segue, das despesas e cartões que `expenseApi.ts` segue, e da leitura de NFC-e que `invoiceLookupApi.ts` segue
 - [`apps/api/src/wallets/wallets.routes.ts`](../../../apps/api/src/wallets/wallets.routes.ts)
 - [`apps/api/src/wallet-invitations/wallet-invitations.routes.ts`](../../../apps/api/src/wallet-invitations/wallet-invitations.routes.ts)
 - [`apps/api/src/wallet-access-requests/wallet-access-requests.routes.ts`](../../../apps/api/src/wallet-access-requests/wallet-access-requests.routes.ts)
