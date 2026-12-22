@@ -15,6 +15,8 @@ const PUBLISHING_SERVICE = "proxy";
 const PUBLIC_PORTS = new Set([80, 443]);
 const DIGEST = /@sha256:[0-9a-f]{64}$/;
 const STORAGE = { db: "/var/lib/postgresql/data", proxy: "/data" };
+// On shutdown the API waits for the NFC-e consultation in progress, which takes up to 90 s (DEV-169).
+const API_MIN_STOP_GRACE_SECONDS = 100;
 
 export function checkCompose(config) {
   const problems = [];
@@ -63,6 +65,10 @@ export function checkCompose(config) {
   if (api.environment?.TRUSTED_PROXIES !== proxyAddress) {
     problems.push(`api: TRUSTED_PROXIES must be exactly the proxy address (got ${api.environment?.TRUSTED_PROXIES ?? "none"})`);
   }
+  const grace = durationSeconds(api.stop_grace_period);
+  if (grace === null || grace < API_MIN_STOP_GRACE_SECONDS) {
+    problems.push(`api: stop_grace_period must be at least ${API_MIN_STOP_GRACE_SECONDS}s (got ${api.stop_grace_period ?? "none"})`);
+  }
   // Without a dynamic pool that leaves the fixed address out, a container started first can take it, and
   // the proxy cannot start (seen in the first smoke test run).
   const pools = (networks.edge?.ipam?.config ?? []).map((entry) => entry.ip_range).filter(Boolean);
@@ -70,6 +76,15 @@ export function checkCompose(config) {
     problems.push(`networks: edge must declare an ip_range that leaves the proxy address ${proxyAddress} out`);
   }
   return problems;
+}
+
+// Reads the duration `docker compose config` resolves, such as "2m0s" or "1h30m"; null when absent or unknown.
+export function durationSeconds(value) {
+  if (typeof value !== "string" || !/^(\d+(\.\d+)?(h|m|s|ms|us|ns))+$/.test(value)) return null;
+  const units = { h: 3600, m: 60, s: 1, ms: 1e-3, us: 1e-6, ns: 1e-9 };
+  let total = 0;
+  for (const [, amount, , unit] of value.matchAll(/(\d+(\.\d+)?)(h|ms|us|ns|m|s)/g)) total += Number(amount) * units[unit];
+  return total;
 }
 
 function toNumber(address) {

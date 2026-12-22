@@ -63,6 +63,11 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Impacto:** um pagamento manual concorrente podia ser avaliado contra um saldo que o desfazer estava mudando, deixando a fatura liquidada sem cobertura ou aberta com cobertura.
   - **Correção:** as faturas dos pagamentos desfeitos são travadas (`ORDER BY id FOR UPDATE`) antes da remoção, na mesma ordem global dos outros caminhos: movimentações e depois faturas.
   - **Prevenção:** ao proteger uma leitura condicional com lock, cubra também o caminho inverso que desfaz a mesma escrita; os dois concorrem pelo mesmo invariante.
+- **Ocorrência no [PR #143](https://github.com/TitoStauffer/CashIn/pull/143#pullrequestreview-6450800862) (SHA `a0274e3`, LOW):**
+  - **Problema:** `POST /invoice-lookups` contava as consultas pendentes da carteira numa leitura separada e só depois criava ou reaproveitava a consulta. A guarda vinha antes do reaproveitamento e fora da transação da escrita.
+  - **Impacto:** com 5 consultas pendentes, reenviar uma nota que já estava em consulta respondia 429 em vez de reaproveitá-la, contradizendo `docs/api.md`. Além disso, pedidos simultâneos podiam passar do limite.
+  - **Correção:** o limite passou para dentro de `createOrReuse`. Os pedidos da carteira são serializados por `pg_advisory_xact_lock`, a consulta ativa da mesma nota é reaproveitada antes de conferir o limite, e só então a nova é inserida.
+  - **Prevenção:** um limite que protege uma inserção é lido na mesma transação serializada da inserção e depois do caminho que não insere nada. O reaproveitamento não consome limite.
 
 ## 5. Estado assíncrono da interface pertence à requisição que o produziu
 
@@ -147,6 +152,10 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
 - **Ocorrência na DEV-73, PR #103, revisão [`5864072116`](https://github.com/TitoStauffer/CashIn/pull/103#pullrequestreview-5864072116) (`f115d0f`, LOW):** ao enxugar o `AGENTS.md`, o bullet de isolamento do modelo foi condensado e perdeu duas restrições de segurança (sessão sem persistência e configuração só do projeto), e o documento de destino não trazia a flag literal `--no-session-persistence`. A regra "não remova essas restrições" passava a cobrir uma lista menor. A correção restaura as duas restrições e põe as flags e os nomes de configuração literais no documento. A prevenção: **ao condensar uma lista de regras, confira mecanicamente que cada termo retirado existe no destino citado** — extrair os termos entre crases do texto antigo e procurá-los no novo e nos documentos linkados — em vez de confiar no resumo.
 - **Ocorrência na DEV-162, PR #137, revisão [`6442645242`](https://github.com/TitoStauffer/CashIn/pull/137#pullrequestreview-6442645242) (`ff13d31`, MEDIUM):** a entrega passou a comparar as compras da fatura com as despesas lançadas à mão no mesmo cartão e atualizou só a nota `docs/knowledge/domain/imports.md`. O contrato `docs/financial-imports-contract.md` continuou dizendo que a duplicidade de fatura é procurada apenas entre importações e que só duplicidades do histórico ou da sessão devolvem a confirmação à prévia. É a sexta quebra do par nota/contrato. A causa desta vez foi outra: a descrição do PR afirmava que "o contrato da API não muda", porque o formato da resposta continuou igual, e essa conclusão dispensou a busca. A correção atualiza os dois trechos do contrato. A prevenção: **formato igual não é contrato igual** — o contrato também enuncia comportamento, e uma regra nova de duplicidade, validação ou classificação obriga a busca já escrita aqui (termo da regra em linguagem natural por `docs/`, contando as ocorrências contra o diff), mesmo quando nenhum campo da resposta mudou. Corrigido no commit seguinte a `ff13d31`.
 - **Ocorrência na DEV-165, PR #140, revisão [`6446159754`](https://github.com/TitoStauffer/CashIn/pull/140#pullrequestreview-6446159754) (`1600305`, LOW):** o par nota/contrato foi atualizado com um item novo ("Sugestão pelo valor"), mas o item genérico vizinho ("Correspondência única") continuou afirmando, sem ressalva, que uma única candidata de mesmo saldo fica `valid` — verdade só para a sugestão pela descrição. **Correção:** o item genérico passou a dizer "pela descrição" e a remeter ao comportamento pelo valor, no contrato e na nota. **Prevenção:** ao acrescentar um caminho novo a uma regra já enunciada, reler os itens genéricos da mesma seção: uma frase que era universal quando havia um caminho só passa a precisar de qualificador.
+- **Ocorrência no [PR #143](https://github.com/TitoStauffer/CashIn/pull/143#pullrequestreview-6451188908) (SHA `1e1a007`, LOW):**
+  - **Problema:** a entrega atualizou a nota de domínio e o `docs/api.md`, mas não as notas de arquitetura para onde o `context-map` encaminha a migration e o `server.ts`. Ficaram sem citação a tabela `invoice_lookups` e o worker que roda no processo da API.
+  - **Correção:** `architecture/database.md` e `architecture/api.md` passaram a citar a tabela, suas garantias e o worker.
+  - **Prevenção:** antes de abrir o PR, para cada caminho alterado, abra a nota que o `context-map` indica, e não só a nota do domínio da feature.
 
 ## 10. Testes devem reproduzir o risco, não apenas a configuração
 
@@ -358,3 +367,30 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
 - **Correção aplicada:** a restauração não religa nada e explica por quê. O rollback ficou em cinco passos: parar a API e o proxy, restaurar com a API parada, fazer o checkout do commit anterior, subir com `up -d --build --wait` e verificar. Diz em negrito que a API não sobe entre o passo 1 e o 4.
 - **Regra preventiva:** num procedimento de recuperação, cada passo deixa o componente que causou a falha **desligado** até a causa ser removida. Um subprocedimento citado de dentro de outro não liga nada no fim, ou declara o que liga. Antes de escrever "suba" ou "start", confira o que o componente faz ao iniciar (migrations, jobs, reprocessamento de fila).
 - **Detecção:** leia o roteiro de recuperação na ordem em que ele será executado, expandindo cada "ver seção abaixo", e anote em cada passo que versão de cada componente está no ar e o que ela fez ao subir.
+
+## 25. Limite de tentativas vale também para a retomada depois de queda
+
+- **Padrão:** `retry-limit-survives-a-crash`.
+- **Evidência:** Code Review do [PR #143](https://github.com/TitoStauffer/CashIn/pull/143#pullrequestreview-6450800862), SHA `a0274e3`, `LOW`.
+- **Problema confirmado:** o worker da consulta de NFC-e só aplicava `MAX_LOOKUP_ATTEMPTS` depois de receber a resposta do fornecedor. A reserva (`claimNext`) incrementa `attempts` e define um prazo; se o processo caísse durante a chamada, o prazo vencia e a consulta era retomada com `attempts` acima do limite, chamando o fornecedor outra vez.
+- **Causa-raiz:** o limite foi escrito no caminho do resultado, que é onde a tentativa "termina" no fluxo feliz. A tentativa começa na reserva. Uma queda entre os dois pontos produz uma tentativa sem resultado, que nenhum ramo do código conta.
+- **Impacto:** chamadas pagas além do limite declarado, só em cenário de queda, e sem rastro, porque cada uma parece a primeira.
+- **Correção aplicada:** logo depois da reserva, uma consulta com `attempts` acima do limite é marcada como falha (`provider_error`) sem chamar o fornecedor. Os testes cobrem a retomada depois da última tentativa interrompida e a última tentativa permitida, que ainda chama o fornecedor. Há mutantes para a guarda e para a fronteira.
+- **Regra preventiva:** num processamento com reserva por prazo, o limite de tentativas é conferido onde a tentativa começa, não onde termina. Todo efeito com custo (chamada paga, e-mail, cobrança) pergunta antes de agir se ainda tem tentativa sobrando.
+- **Detecção:** simule a queda: reserve a mesma linha até o limite sem registrar resultado, deixe o prazo vencer e rode o worker. O fornecedor não pode ser chamado.
+- **Ocorrência no mesmo PR, revisão `6451006471` (SHA `a66e062`, LOW):**
+  - **Problema:** o desligamento da API limpava o intervalo do worker e fechava o pool sem esperar a consulta em andamento.
+  - **Impacto:** uma resposta já paga ao fornecedor se perdia no `markReady`, e a retomada gastava outra tentativa.
+  - **Correção:** `stop()` para de reservar consultas novas e devolve a promise da consulta corrente; o `shutdown` aguarda essa promise antes de `app.close()` e `pool.end()`. Há teste e mutantes para a espera e para a parada da reserva.
+  - **Prevenção:** a mesma pergunta da regra, feita no fim do processo: ao desligar, todo efeito com custo já iniciado termina e é registrado antes de fechar o que ele usa para registrar.
+- **Ocorrência no mesmo PR, revisão `6451344069` (SHA `610950d`, dois LOW):**
+  - **Problema 1:** o desligamento esperava a consulta em andamento, mas o container de produção tinha o prazo padrão do Docker, de 10 s, contra até 90 s do fornecedor. A espera só valia no papel.
+  - **Problema 2:** a gravação do resultado conferia só `status = 'pending'`. Um worker cuja reserva venceu podia finalizar ou reagendar por cima da tentativa que assumiu a consulta.
+  - **Correção:**
+    - a API ganhou `stop_grace_period: 2m` no compose de produção, e o `check-compose.mjs` exige pelo menos 100 s;
+    - `markReady`, `markFailed` e `scheduleRetry` recebem a tentativa e gravam só com `attempts` igual a ela;
+    - o teste de integração e os mutantes cobrem as três gravações.
+  - **Prevenção:**
+    - uma espera no desligamento só vale se o orquestrador der tempo para ela; confira o prazo do ambiente onde o código roda;
+    - um prazo de reserva sempre vem com uma ficha que o dono apresenta ao gravar.
+

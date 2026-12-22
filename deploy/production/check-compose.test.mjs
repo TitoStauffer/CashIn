@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { checkCompose, checkDockerfiles } from "./check-compose.mjs";
+import { checkCompose, checkDockerfiles, durationSeconds } from "./check-compose.mjs";
 
 const PINNED = "@sha256:" + "a".repeat(64);
 const hardened = () => ({
@@ -27,6 +27,7 @@ function validStack() {
         ...hardened(),
         build: { context: "apps/api", dockerfile: "Dockerfile.production" },
         environment: { NODE_ENV: "production", TRUSTED_PROXIES: "172.30.10.2" },
+        stop_grace_period: "2m0s",
         networks: { edge: null, data: null, observability: null },
       },
       db: {
@@ -95,6 +96,17 @@ test("the API must run in production and trust exactly the proxy address", () =>
   assert.match(broken((s) => { s.services.api.environment.TRUSTED_PROXIES = "172.30.10.0/24"; }).join("\n"), /TRUSTED_PROXIES must be exactly the proxy address/);
   assert.match(broken((s) => { delete s.services.api.environment.TRUSTED_PROXIES; }).join("\n"), /TRUSTED_PROXIES/);
   assert.match(broken((s) => { s.services.proxy.networks.edge = null; }).join("\n"), /proxy: must have a fixed ipv4_address/);
+});
+
+test("the API is given time to finish the NFC-e consultation in progress before being killed", () => {
+  assert.match(broken((s) => { delete s.services.api.stop_grace_period; }).join("\n"), /api: stop_grace_period must be at least 100s \(got none\)/);
+  assert.match(broken((s) => { s.services.api.stop_grace_period = "1m30s"; }).join("\n"), /stop_grace_period must be at least 100s/);
+  assert.deepEqual(broken((s) => { s.services.api.stop_grace_period = "1m40s"; }), []);
+  assert.equal(durationSeconds("2m0s"), 120);
+  assert.equal(durationSeconds("1h30m"), 5400);
+  assert.equal(durationSeconds("1m30s500ms"), 90.5);
+  assert.equal(durationSeconds("10"), null);
+  assert.equal(durationSeconds(undefined), null);
 });
 
 test("the fixed proxy address must stay out of the dynamic pool of the edge network", () => {
