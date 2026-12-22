@@ -36,15 +36,15 @@ test("PostgreSQL invoice lookups are reused per wallet, leased to one worker at 
     const repository = new PostgresInvoiceLookupsRepository(database);
 
     // Two simultaneous requests for the same invoice share one lookup.
-    const [first, second] = await Promise.all([
-      repository.createOrReuse(userId, walletId, KEY),
-      repository.createOrReuse(userId, walletId, KEY),
+    const [firstOrNull, second] = await Promise.all([
+      repository.createOrReuse(userId, walletId, KEY, 5),
+      repository.createOrReuse(userId, walletId, KEY, 5),
     ]);
-    assert.equal(first.id, second.id);
+    const first = firstOrNull!;
+    assert.equal(first.id, second?.id);
     assert.equal(first.status, "pending");
-    const elsewhere = await repository.createOrReuse(otherUserId, otherWalletId, KEY);
+    const elsewhere = (await repository.createOrReuse(otherUserId, otherWalletId, KEY, 5))!;
     assert.notEqual(elsewhere.id, first.id);
-    assert.equal(await repository.countPending(walletId), 1);
     assert.equal(await repository.find(otherWalletId, first.id), null);
 
     // A worker skips a lookup another worker holds instead of waiting for it.
@@ -88,22 +88,51 @@ test("PostgreSQL invoice lookups are reused per wallet, leased to one worker at 
     // A ready lookup is not consulted again, nor changed by a late failure.
     await repository.markFailed(first.id, "provider_error");
     assert.equal((await repository.find(walletId, first.id))?.status, "ready");
-    assert.equal((await repository.createOrReuse(userId, walletId, KEY)).id, first.id);
+    assert.equal((await repository.createOrReuse(userId, walletId, KEY, 5))?.id, first.id);
 
     // A failed lookup leaves room for a new attempt at the same invoice.
     await repository.markFailed(elsewhere.id, "not_found");
     const failed = await repository.find(otherWalletId, elsewhere.id);
     assert.equal(failed?.failureReason, "not_found");
-    const retried = await repository.createOrReuse(otherUserId, otherWalletId, KEY);
+    const retried = (await repository.createOrReuse(otherUserId, otherWalletId, KEY, 5))!;
     assert.notEqual(retried.id, elsewhere.id);
 
     // An expired lookup is hidden, replaced on the next request and deleted by the cleanup.
     await database.query("UPDATE invoice_lookups SET expires_at = now() - interval '1 second' WHERE id = $1", [first.id]);
     assert.equal(await repository.find(walletId, first.id), null);
-    const renewed = await repository.createOrReuse(userId, walletId, KEY);
+    const renewed = (await repository.createOrReuse(userId, walletId, KEY, 5))!;
     assert.notEqual(renewed.id, first.id);
     await database.query("UPDATE invoice_lookups SET expires_at = now() - interval '1 second' WHERE id = $1", [retried.id]);
     assert.equal(await repository.deleteExpired(), 1);
+
+    // The pending limit holds under concurrent requests, and an invoice already active is reused at the limit.
+    const limitKeys = [
+      "35261211222333000181650010000000051000395952",
+      "35261211222333000181650010000000061000475147",
+      "35261211222333000181650010000000071000554338",
+      "35261211222333000181650010000000081000633529",
+    ];
+    await database.query("DELETE FROM invoice_lookups WHERE wallet_id = $1", [walletId]);
+    const burst = await Promise.all(limitKeys.map((key) => repository.createOrReuse(userId, walletId, key, 2)));
+    assert.equal(burst.filter((lookup) => lookup !== null).length, 2);
+    const admitted = burst.find((lookup) => lookup !== null)!;
+    assert.equal((await repository.createOrReuse(userId, walletId, admitted.accessKey, 2))?.id, admitted.id);
+    assert.equal(await repository.createOrReuse(userId, walletId, limitKeys.find((key) => !burst.some((lookup) => lookup?.accessKey === key))!, 2), null);
+
+    // A request waits for another request of the same wallet instead of reading the limit before it is written.
+    const holder2 = await scopedPool.connect();
+    try {
+      await holder2.query("BEGIN");
+      await holder2.query("SELECT pg_advisory_xact_lock(hashtextextended('invoice_lookups:' || $1, 0))", [walletId]);
+      const waiting = await Promise.race([
+        repository.createOrReuse(userId, walletId, admitted.accessKey, 2),
+        new Promise<"blocked">((resolve) => setTimeout(() => resolve("blocked"), 1000)),
+      ]);
+      assert.equal(waiting, "blocked");
+    } finally {
+      await holder2.query("ROLLBACK");
+      holder2.release();
+    }
 
     // The latest expense described as the issuer gives the suggested category, only in its own wallet.
     const categories = await database.query<{ id: string; name: string }>(

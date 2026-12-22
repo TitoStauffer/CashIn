@@ -21,7 +21,7 @@ function recordingLogger() {
 
 test("a found invoice makes the lookup ready with its draft", async () => {
   const repository = new MemoryInvoiceLookupRepository();
-  const lookup = await repository.createOrReuse(USER, WALLET, KEY);
+  const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
   const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
   const { logger, entries } = recordingLogger();
 
@@ -39,7 +39,7 @@ test("a found invoice makes the lookup ready with its draft", async () => {
 test("final outcomes fail the lookup at the first attempt with their own reason", async () => {
   for (const kind of ["not_found", "cancelled", "unreadable"] as const) {
     const repository = new MemoryInvoiceLookupRepository();
-    const lookup = await repository.createOrReuse(USER, WALLET, KEY);
+    const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
     const provider = new ScriptedNfceProvider([{ kind }]);
     await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce();
     const stored = await repository.find(WALLET, lookup.id);
@@ -51,7 +51,7 @@ test("final outcomes fail the lookup at the first attempt with their own reason"
 
 test("a transient failure is retried later with a growing delay, and gives up after the last attempt", async () => {
   const repository = new MemoryInvoiceLookupRepository();
-  const lookup = await repository.createOrReuse(USER, WALLET, KEY);
+  const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
   const provider = new ScriptedNfceProvider([{ kind: "transient_error" }, new Error("socket hang up"), { kind: "transient_error" }]);
   const worker = new InvoiceLookupWorker(repository, provider, recordingLogger().logger);
 
@@ -78,7 +78,7 @@ test("a transient failure is retried later with a growing delay, and gives up af
 
 test("the provider is given a signal that aborts at the timeout", async () => {
   const repository = new MemoryInvoiceLookupRepository();
-  await repository.createOrReuse(USER, WALLET, KEY);
+  (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
   let aborted = false;
   const slowProvider = {
     name: "slow",
@@ -110,12 +110,12 @@ test("the real log output never carries the provider token, the consumer's CPF o
   const provider = new InfosimplesNfceProvider(token, fetchStub);
   const repository = new MemoryInvoiceLookupRepository();
   const keys = [KEY, "35261211222333000181650010000000021000158380", "35261211222333000181650010000000031000237570"];
-  for (const key of keys) await repository.createOrReuse(USER, WALLET, key);
+  for (const key of keys) await repository.createOrReuse(USER, WALLET, key, 99);
 
   const worker = new InvoiceLookupWorker(repository, provider, app.log);
   await worker.runOnce();
   const failing = { name: "failing", lookup: async () => { throw new Error(`token=${token} cpf=${cpf}`); } };
-  await repository.createOrReuse(USER, WALLET, "35261211222333000181650010000000041000316761");
+  (await repository.createOrReuse(USER, WALLET, "35261211222333000181650010000000041000316761", 99))!;
   await new InvoiceLookupWorker(repository, failing, app.log).runOnce();
   await app.close();
 
@@ -128,4 +128,27 @@ test("the real log output never carries the provider token, the consumer's CPF o
   const stored = JSON.stringify([...repository.lookups.values()].map((lookup) => lookup.draft));
   assert.ok(stored.includes("Produto Sigiloso"));
   assert.ok(!stored.includes(cpf) && !stored.includes("Pessoa Consumidora"));
+});
+
+test("a lookup taken again after an interrupted last attempt fails without paying the provider again", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
+  // Three workers took it and stopped before recording a result; each lease ran out.
+  for (let attempt = 0; attempt < MAX_LOOKUP_ATTEMPTS; attempt += 1) await repository.claimNext(0);
+  const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
+  assert.equal(await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce(), 1);
+  assert.deepEqual(provider.calls, []);
+  const stored = await repository.find(WALLET, lookup.id);
+  assert.equal(stored?.status, "failed");
+  assert.equal(stored?.failureReason, "provider_error");
+});
+
+test("the last allowed attempt still calls the provider", async () => {
+  const repository = new MemoryInvoiceLookupRepository();
+  const lookup = (await repository.createOrReuse(USER, WALLET, KEY, 99))!;
+  for (let attempt = 1; attempt < MAX_LOOKUP_ATTEMPTS; attempt += 1) await repository.claimNext(0);
+  const provider = new ScriptedNfceProvider([{ kind: "found", draft: draftFor(KEY) }]);
+  await new InvoiceLookupWorker(repository, provider, recordingLogger().logger).runOnce();
+  assert.equal(provider.calls.length, 1);
+  assert.equal((await repository.find(WALLET, lookup.id))?.status, "ready");
 });

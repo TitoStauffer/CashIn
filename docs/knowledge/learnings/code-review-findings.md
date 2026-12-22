@@ -63,6 +63,11 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Impacto:** um pagamento manual concorrente podia ser avaliado contra um saldo que o desfazer estava mudando, deixando a fatura liquidada sem cobertura ou aberta com cobertura.
   - **Correção:** as faturas dos pagamentos desfeitos são travadas (`ORDER BY id FOR UPDATE`) antes da remoção, na mesma ordem global dos outros caminhos: movimentações e depois faturas.
   - **Prevenção:** ao proteger uma leitura condicional com lock, cubra também o caminho inverso que desfaz a mesma escrita; os dois concorrem pelo mesmo invariante.
+- **Ocorrência no [PR #143](https://github.com/TitoStauffer/CashIn/pull/143#pullrequestreview-6450800862) (SHA `a0274e3`, LOW):**
+  - **Problema:** `POST /invoice-lookups` contava as consultas pendentes da carteira numa leitura separada e só depois criava ou reaproveitava a consulta. A guarda vinha antes do reaproveitamento e fora da transação da escrita.
+  - **Impacto:** com 5 consultas pendentes, reenviar uma nota que já estava em consulta respondia 429 em vez de reaproveitá-la, contradizendo `docs/api.md`. Além disso, pedidos simultâneos podiam passar do limite.
+  - **Correção:** o limite passou para dentro de `createOrReuse`. Os pedidos da carteira são serializados por `pg_advisory_xact_lock`, a consulta ativa da mesma nota é reaproveitada antes de conferir o limite, e só então a nova é inserida.
+  - **Prevenção:** um limite que protege uma inserção é lido na mesma transação serializada da inserção e depois do caminho que não insere nada. O reaproveitamento não consome limite.
 
 ## 5. Estado assíncrono da interface pertence à requisição que o produziu
 
@@ -358,3 +363,14 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
 - **Correção aplicada:** a restauração não religa nada e explica por quê. O rollback ficou em cinco passos: parar a API e o proxy, restaurar com a API parada, fazer o checkout do commit anterior, subir com `up -d --build --wait` e verificar. Diz em negrito que a API não sobe entre o passo 1 e o 4.
 - **Regra preventiva:** num procedimento de recuperação, cada passo deixa o componente que causou a falha **desligado** até a causa ser removida. Um subprocedimento citado de dentro de outro não liga nada no fim, ou declara o que liga. Antes de escrever "suba" ou "start", confira o que o componente faz ao iniciar (migrations, jobs, reprocessamento de fila).
 - **Detecção:** leia o roteiro de recuperação na ordem em que ele será executado, expandindo cada "ver seção abaixo", e anote em cada passo que versão de cada componente está no ar e o que ela fez ao subir.
+
+## 25. Limite de tentativas vale também para a retomada depois de queda
+
+- **Padrão:** `retry-limit-survives-a-crash`.
+- **Evidência:** Code Review do [PR #143](https://github.com/TitoStauffer/CashIn/pull/143#pullrequestreview-6450800862), SHA `a0274e3`, `LOW`.
+- **Problema confirmado:** o worker da consulta de NFC-e só aplicava `MAX_LOOKUP_ATTEMPTS` depois de receber a resposta do fornecedor. A reserva (`claimNext`) incrementa `attempts` e define um prazo; se o processo caísse durante a chamada, o prazo vencia e a consulta era retomada com `attempts` acima do limite, chamando o fornecedor outra vez.
+- **Causa-raiz:** o limite foi escrito no caminho do resultado, que é onde a tentativa "termina" no fluxo feliz. A tentativa começa na reserva. Uma queda entre os dois pontos produz uma tentativa sem resultado, que nenhum ramo do código conta.
+- **Impacto:** chamadas pagas além do limite declarado, só em cenário de queda, e sem rastro, porque cada uma parece a primeira.
+- **Correção aplicada:** logo depois da reserva, uma consulta com `attempts` acima do limite é marcada como falha (`provider_error`) sem chamar o fornecedor. Os testes cobrem a retomada depois da última tentativa interrompida e a última tentativa permitida, que ainda chama o fornecedor. Há mutantes para a guarda e para a fronteira.
+- **Regra preventiva:** num processamento com reserva por prazo, o limite de tentativas é conferido onde a tentativa começa, não onde termina. Todo efeito com custo (chamada paga, e-mail, cobrança) pergunta antes de agir se ainda tem tentativa sobrando.
+- **Detecção:** simule a queda: reserve a mesma linha até o limite sem registrar resultado, deixe o prazo vencer e rode o worker. O fornecedor não pode ser chamado.

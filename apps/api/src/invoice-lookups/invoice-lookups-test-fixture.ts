@@ -11,10 +11,12 @@ export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
   now = Date.now();
   private nextId = 1;
 
-  async createOrReuse(userId: string, walletId: string, accessKey: string): Promise<InvoiceLookup> {
+  async createOrReuse(userId: string, walletId: string, accessKey: string, maxPending: number): Promise<InvoiceLookup | null> {
     const active = [...this.lookups.values()].find((lookup) => lookup.walletId === walletId && lookup.accessKey === accessKey
       && lookup.status !== "failed" && Date.parse(lookup.expiresAt) > this.now);
     if (active) return this.public(active);
+    const pending = [...this.lookups.values()].filter((lookup) => lookup.walletId === walletId && lookup.status === "pending").length;
+    if (pending >= maxPending) return null;
     const id = `99999999-9999-4999-8999-${String(this.nextId++).padStart(12, "0")}`;
     const lookup = {
       id, userId, walletId, accessKey, status: "pending" as const, attempts: 0, draft: null, failureReason: null,
@@ -23,10 +25,6 @@ export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
     };
     this.lookups.set(id, lookup);
     return this.public(lookup);
-  }
-
-  async countPending(walletId: string): Promise<number> {
-    return [...this.lookups.values()].filter((lookup) => lookup.walletId === walletId && lookup.status === "pending").length;
   }
 
   async find(walletId: string, lookupId: string): Promise<InvoiceLookup | null> {

@@ -34,6 +34,12 @@ export class InvoiceLookupWorker {
       const claimed = await this.repository.claimNext(LEASE_SECONDS);
       if (!claimed) return processed;
       processed += 1;
+      if (claimed.attempts > MAX_LOOKUP_ATTEMPTS) {
+        // A worker stopped after the last attempt and its lease ran out: the provider is not paid again.
+        await this.repository.markFailed(claimed.id, "provider_error");
+        this.logger.warn({ lookupId: claimed.id, attempt: claimed.attempts }, "Invoice lookup gave up after an interrupted attempt");
+        continue;
+      }
       const result = await this.provider
         .lookup(claimed.accessKey, AbortSignal.timeout(this.timeoutMs))
         .catch(() => ({ kind: "transient_error" as const }));

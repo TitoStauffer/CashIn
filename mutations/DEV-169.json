@@ -226,20 +226,6 @@
       "timeoutSeconds": 300
     },
     {
-      "id": "service-pending-limit",
-      "package": "apps/api",
-      "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
-      "find": ">= MAX_PENDING_LOOKUPS_PER_WALLET",
-      "replace": ">  MAX_PENDING_LOOKUPS_PER_WALLET",
-      "command": [
-        "npx",
-        "tsx",
-        "--test",
-        "src/invoice-lookups/invoice-lookups.routes.test.ts"
-      ],
-      "timeoutSeconds": 300
-    },
-    {
       "id": "service-unavailable-without-provider",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
@@ -390,6 +376,90 @@
         "tsx",
         "--test",
         "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "service-pending-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
+      "find": "parsed.accessKey, MAX_PENDING_LOOKUPS_PER_WALLET);",
+      "replace": "parsed.accessKey, MAX_PENDING_LOOKUPS_PER_WALLET + 1);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookups.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-interrupted-attempt-not-paid",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (claimed.attempts > MAX_LOOKUP_ATTEMPTS) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-last-attempt-still-paid",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (claimed.attempts > MAX_LOOKUP_ATTEMPTS) {",
+      "replace": "if (claimed.attempts >= MAX_LOOKUP_ATTEMPTS) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-pending-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": ">= maxPending) return null;",
+      "replace": "> maxPending) return null;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-reuse-before-limit",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "if (active.rows[0]) return mapLookup(active.rows[0]);",
+      "replace": "if (false) return mapLookup(active.rows[0]!);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-wallet-serialized",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "await transaction.query(\"SELECT pg_advisory_xact_lock(hashtextextended('invoice_lookups:' || $1, 0))\", [walletId]);",
+      "replace": "await transaction.query(\"SELECT $1::text\", [walletId]);",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/postgres-invoice-lookups.integration.test.ts"
       ],
       "timeoutSeconds": 300
     }

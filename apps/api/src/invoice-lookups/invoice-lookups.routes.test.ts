@@ -142,12 +142,19 @@ test("invalid QR codes are refused before any lookup is queued or any provider c
 
 test("a wallet cannot queue more lookups than the limit while others are pending", async () => {
   const { app, repository, send } = createTestApp();
+  const ids: string[] = [];
   for (const key of OTHER_KEYS.slice(0, MAX_PENDING_LOOKUPS_PER_WALLET)) {
-    assert.equal((await send({ qrCode: qrCode(key) })).statusCode, 202);
+    const queued = await send({ qrCode: qrCode(key) });
+    assert.equal(queued.statusCode, 202);
+    ids.push(queued.json().id);
   }
   const refused = await send({ qrCode: qrCode(KEY) });
   assert.equal(refused.statusCode, 429);
   assert.equal(refused.json().message, "Aguarde as notas em consulta terminarem antes de enviar outra.");
+  // An invoice already in consultation is reused at the limit: it costs nothing more.
+  const resent = await send({ qrCode: qrCode(OTHER_KEYS[0]!) });
+  assert.equal(resent.statusCode, 202);
+  assert.equal(resent.json().id, ids[0]);
   // Another wallet is not affected.
   assert.equal((await send({ qrCode: qrCode(KEY) }, SESSION_B)).statusCode, 202);
   assert.equal(repository.lookups.size, MAX_PENDING_LOOKUPS_PER_WALLET + 1);

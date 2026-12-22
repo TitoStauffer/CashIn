@@ -38,37 +38,37 @@ function mapLookup(row: LookupRow): InvoiceLookup {
 export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository {
   constructor(private readonly database: Database) {}
 
-  async createOrReuse(userId: string, walletId: string, accessKey: string): Promise<InvoiceLookup> {
+  async createOrReuse(userId: string, walletId: string, accessKey: string, maxPending: number): Promise<InvoiceLookup | null> {
     return this.database.transaction(async (transaction) => {
+      // The requests of a wallet go one at a time, so the reuse and the pending limit below are read and
+      // written as a single step.
+      await transaction.query("SELECT pg_advisory_xact_lock(hashtextextended('invoice_lookups:' || $1, 0))", [walletId]);
       // An expired lookup would hold the unique index until the worker's cleanup; it is dropped here so
       // the invoice can be consulted again right away.
       await transaction.query(
         "DELETE FROM invoice_lookups WHERE wallet_id = $1 AND access_key = $2 AND expires_at <= now()",
         [walletId, accessKey],
       );
-      // ON CONFLICT DO NOTHING on the partial unique index: a concurrent request for the same invoice
-      // inserts nothing and reads the row the other one created.
-      await transaction.query(
-        `INSERT INTO invoice_lookups (wallet_id, user_id, access_key)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (wallet_id, access_key) WHERE status <> 'failed' DO NOTHING`,
-        [walletId, userId, accessKey],
-      );
-      const result = await transaction.query<LookupRow>(
+      // The invoice already pending or ready is reused even at the limit: it costs nothing more.
+      const active = await transaction.query<LookupRow>(
         `SELECT ${lookupColumns} FROM invoice_lookups
          WHERE wallet_id = $1 AND access_key = $2 AND status <> 'failed'`,
         [walletId, accessKey],
       );
-      return mapLookup(result.rows[0]!);
+      if (active.rows[0]) return mapLookup(active.rows[0]);
+      const pending = await transaction.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM invoice_lookups WHERE wallet_id = $1 AND status = 'pending' AND expires_at > now()",
+        [walletId],
+      );
+      if ((pending.rows[0]?.count ?? 0) >= maxPending) return null;
+      const inserted = await transaction.query<LookupRow>(
+        `INSERT INTO invoice_lookups (wallet_id, user_id, access_key)
+         VALUES ($1, $2, $3)
+         RETURNING ${lookupColumns}`,
+        [walletId, userId, accessKey],
+      );
+      return mapLookup(inserted.rows[0]!);
     });
-  }
-
-  async countPending(walletId: string): Promise<number> {
-    const result = await this.database.query<{ count: number }>(
-      "SELECT count(*)::int AS count FROM invoice_lookups WHERE wallet_id = $1 AND status = 'pending' AND expires_at > now()",
-      [walletId],
-    );
-    return result.rows[0]?.count ?? 0;
   }
 
   async find(walletId: string, lookupId: string): Promise<InvoiceLookup | null> {

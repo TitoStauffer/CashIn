@@ -37,10 +37,8 @@ export class InvoiceLookupsService {
     }
     const parsed = parseNfceQrCode(qrCode);
     if (!parsed.ok) throw new InvoiceLookupError(parsed.message, 400);
-    if (await this.repository.countPending(walletId) >= MAX_PENDING_LOOKUPS_PER_WALLET) {
-      throw new InvoiceLookupError("Aguarde as notas em consulta terminarem antes de enviar outra.", 429);
-    }
-    const lookup = await this.repository.createOrReuse(userId, walletId, parsed.accessKey);
+    const lookup = await this.repository.createOrReuse(userId, walletId, parsed.accessKey, MAX_PENDING_LOOKUPS_PER_WALLET);
+    if (!lookup) throw new InvoiceLookupError("Aguarde as notas em consulta terminarem antes de enviar outra.", 429);
     return this.view(walletId, lookup);
   }
 

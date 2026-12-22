@@ -48,8 +48,9 @@ export interface ClaimedInvoiceLookup {
 
 export interface InvoiceLookupRepository {
   // Returns the active lookup of this invoice in the wallet, creating it when there is none.
-  createOrReuse(userId: string, walletId: string, accessKey: string): Promise<InvoiceLookup>;
-  countPending(walletId: string): Promise<number>;
+  // Reuses the wallet's active lookup of the invoice, or creates one while the wallet has fewer than
+  // maxPending pending lookups. Null means the limit was reached. Atomic per wallet.
+  createOrReuse(userId: string, walletId: string, accessKey: string, maxPending: number): Promise<InvoiceLookup | null>;
   find(walletId: string, lookupId: string): Promise<InvoiceLookup | null>;
   findExpenseIdByAccessKey(walletId: string, accessKey: string): Promise<string | null>;
   findCategoryForEstablishment(walletId: string, establishmentName: string): Promise<string | null>;
