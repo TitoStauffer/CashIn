@@ -8,6 +8,7 @@ import { paymentMethodsApi } from '../paymentMethods/paymentMethodsApi'
 import { WalletProvider } from '../wallets/WalletContext'
 import { walletApi } from '../wallets/walletApi'
 import { creditCardsApi } from '../creditCards/creditCardsApi'
+import { invoiceLookupsApi } from '../invoices/invoiceLookupsApi'
 
 const category = { id: 'expense-category', name: 'Moradia', nature: 'expense' as const, subcategories: [] }
 const expense = {
@@ -460,5 +461,112 @@ describe('ExpensesPage card payment warning', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(screen.queryByText(warningText)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('ExpensesPage invoice entry (DEV-171)', () => {
+  beforeEach(stubPageApis)
+  afterEach(resetPage)
+
+  const KEY = '35261211222333000181650010000000011000079199'
+  const items = [{ description: 'Arroz 5kg', quantity: '1', unit: 'UN', unitAmount: '25.90', totalAmount: '25.90' }]
+  const fromInvoice = { ...expense, id: 'expense-invoice', date: '2026-10-05', description: 'Supermercado', invoiceAccessKey: KEY, itemCount: 1 }
+  const readyLookup = {
+    id: 'lookup-1', status: 'ready' as const, message: null, suggestedCategoryId: null, existingExpenseId: null, expiresAt: '2026-10-06T12:00:00Z',
+    draft: { invoiceAccessKey: KEY, establishmentName: 'Supermercado', establishmentTaxId: null, issuedOn: '2026-10-05', totalAmount: '25.90', items },
+  }
+
+  it('enters an expense from the invoice and shows its items in the list', async () => {
+    window.history.replaceState({}, '', '/expenses?month=2026-10')
+    vi.spyOn(invoiceLookupsApi, 'create').mockResolvedValue(readyLookup)
+    vi.mocked(expensesApi.create).mockResolvedValue(fromInvoice)
+    vi.spyOn(expensesApi, 'get').mockResolvedValue({ ...fromInvoice, items })
+    await renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Lançar pela nota fiscal' }))
+    await user.type(screen.getByLabelText(/Link do QR code/), `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${KEY}|2|1|1|ABC`)
+    vi.mocked(expensesApi.list).mockResolvedValue({ items: [expense, fromInvoice] })
+    await user.click(screen.getByRole('button', { name: 'Ler nota fiscal' }))
+    await user.click(await screen.findByRole('button', { name: 'Lançar despesa' }))
+
+    expect(await screen.findByText('Despesa registrada a partir da nota fiscal.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Lançar pela nota fiscal' })).not.toBeInTheDocument()
+    const toggle = await screen.findByRole('button', { name: 'Itens da nota (1)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(await screen.findByText('Arroz 5kg')).toBeInTheDocument()
+    await user.click(toggle)
+    expect(screen.queryByText('Arroz 5kg')).not.toBeInTheDocument()
+  })
+
+  it('opens the items of the expense a link points to', async () => {
+    window.history.replaceState({}, '', '/expenses?month=2026-10&expenseId=expense-invoice')
+    vi.mocked(expensesApi.list).mockResolvedValue({ items: [expense, fromInvoice] })
+    const get = vi.spyOn(expensesApi, 'get').mockResolvedValue({ ...fromInvoice, items })
+    await renderPage()
+    expect(await screen.findByText('Arroz 5kg')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('expense-invoice', expect.any(AbortSignal))
+    // An expense without invoice items offers no items button.
+    expect(screen.getAllByRole('button', { name: /Itens da nota/ })).toHaveLength(1)
+  })
+
+  it('reports when the items cannot be loaded', async () => {
+    window.history.replaceState({}, '', '/expenses?month=2026-10&expenseId=expense-invoice')
+    vi.mocked(expensesApi.list).mockResolvedValue({ items: [fromInvoice] })
+    vi.spyOn(expensesApi, 'get').mockRejectedValue(Object.assign(new Error(''), { status: 500 }))
+    await renderPage()
+    expect(await screen.findByText('Não foi possível carregar os itens da nota. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+  })
+
+  it('does not show a consultation from one wallet in another', async () => {
+    const otherWallet = { id: 'wallet-family', name: 'Família', isPersonal: false, role: 'owner' as const }
+    vi.mocked(walletApi.list).mockResolvedValue({ items: [personalWallet, otherWallet] })
+    const lookup = deferred<typeof readyLookup>()
+    vi.spyOn(invoiceLookupsApi, 'create').mockReturnValue(lookup.promise)
+    await renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Lançar pela nota fiscal' }))
+    await user.type(screen.getByLabelText(/Link do QR code/), `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${KEY}|2|1|1|ABC`)
+    await user.click(screen.getByRole('button', { name: 'Ler nota fiscal' }))
+
+    await user.selectOptions(screen.getByRole('combobox', { name: /Carteira ativa/ }), 'wallet-family')
+    lookup.resolve(readyLookup)
+    await screen.findByRole('button', { name: 'Lançar pela nota fiscal' })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Lançar pela nota fiscal' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: 'Revise a despesa' })).not.toBeInTheDocument()
+  })
+})
+
+describe('ExpensesPage invoice confirmation across wallets (DEV-171)', () => {
+  beforeEach(stubPageApis)
+  afterEach(resetPage)
+
+  it('does not report a confirmation from the previous wallet in the new one', async () => {
+    const KEY = '35261211222333000181650010000000011000079199'
+    const otherWallet = { id: 'wallet-family', name: 'Família', isPersonal: false, role: 'owner' as const }
+    vi.mocked(walletApi.list).mockResolvedValue({ items: [personalWallet, otherWallet] })
+    vi.spyOn(invoiceLookupsApi, 'create').mockResolvedValue({
+      id: 'lookup-1', status: 'ready', message: null, suggestedCategoryId: null, existingExpenseId: null, expiresAt: '2026-10-06T12:00:00Z',
+      draft: { invoiceAccessKey: KEY, establishmentName: 'Supermercado', establishmentTaxId: null, issuedOn: '2026-10-05', totalAmount: '25.90', items: [] },
+    })
+    const confirmation = deferred<typeof expense>()
+    vi.mocked(expensesApi.create).mockReturnValue(confirmation.promise)
+    const get = vi.spyOn(expensesApi, 'get')
+    await renderPage()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Lançar pela nota fiscal' }))
+    await user.type(screen.getByLabelText(/Link do QR code/), `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${KEY}|2|1|1|ABC`)
+    await user.click(screen.getByRole('button', { name: 'Ler nota fiscal' }))
+    await user.click(await screen.findByRole('button', { name: 'Lançar despesa' }))
+
+    // The selection is stored per user, so the wallet active at the start depends on earlier tests: switch to the other one.
+    const selector = screen.getByRole('combobox', { name: /Carteira ativa/ }) as HTMLSelectElement
+    const otherId = selector.value === otherWallet.id ? personalWallet.id : otherWallet.id
+    await user.selectOptions(selector, otherId)
+    await waitFor(() => expect(selector).toHaveValue(otherId))
+    await screen.findByRole('button', { name: 'Lançar pela nota fiscal' })
+    confirmation.resolve({ ...expense, id: 'expense-invoice', date: '2026-10-05' })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('Despesa registrada a partir da nota fiscal.')).not.toBeInTheDocument()
+    expect(get).not.toHaveBeenCalled()
   })
 })
