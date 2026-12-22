@@ -183,6 +183,8 @@ describe('InvoiceEntry', () => {
     expect(screen.getByRole('button', { name: 'Lançar despesa' })).toBeDisabled()
     expect(await screen.findByRole('link', { name: 'Ver despesa lançada' })).toBeInTheDocument()
     expect(props.onConfirmed).not.toHaveBeenCalled()
+    // The conflict updates the draft on screen without pulling the focus back to the review title.
+    expect(screen.getByRole('heading', { name: 'Revise a despesa' })).not.toHaveFocus()
   })
 
   it('stops following the consultation once it is closed', async () => {

@@ -75,7 +75,7 @@
       "id": "entry-focus-review",
       "package": "apps/web",
       "file": "apps/web/src/invoices/InvoiceEntry.tsx",
-      "find": "if (readyLookup) reviewHeadingRef.current?.focus()",
+      "find": "if (readyLookupId) reviewHeadingRef.current?.focus()",
       "replace": "if (false) reviewHeadingRef.current?.focus()",
       "command": [
         "npx",
@@ -194,6 +194,20 @@
         "vitest",
         "run",
         "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-focus-once-per-lookup",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "  }, [readyLookupId])",
+      "replace": "  }, [readyLookup])",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
       ],
       "timeoutSeconds": 300
     }

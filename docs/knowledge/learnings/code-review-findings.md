@@ -322,6 +322,7 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Problema 2:** depois de um `409` na confirmação, se a releitura da consulta falhasse, o botão "Lançar despesa" voltava a ficar habilitado enquanto a tela dizia que a nota já tinha sido lançada.
   - **Correção:** a mensagem passou a falar dos itens. O `409` agora liga um estado local que mantém a confirmação bloqueada mesmo sem a releitura. Há teste e mutante para cada um.
   - **Prevenção:** reaproveitar a mensagem de erro de outra ação da tela só vale se o texto descreve o que falhou. Quando um estado de bloqueio depende de uma segunda leitura, o fato que o justifica (o `409`) já é o sinal, e a leitura só enriquece.
+  - **Revisão seguinte, [`6452717103`](https://github.com/TitoStauffer/CashIn/pull/145#pullrequestreview-6452717103) (SHA `5615d0a`, LOW):** o efeito que leva o foco à revisão dependia do objeto da consulta. A atualização depois do `409` criava um objeto novo e devolvia o foco ao título, tirando-o de onde a pessoa estava. **Correção:** o efeito depende só do id da consulta, com teste e mutante. **Prevenção:** um efeito que move o foco depende da identidade do que foi aberto, nunca de um objeto que a própria tela recria ao atualizar.
 
 ## 21. Regra que dispensa uma verificação lista o que é inerte, não o que é sensível
 

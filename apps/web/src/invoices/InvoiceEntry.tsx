@@ -111,9 +111,12 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
     // A new `phase` object for the same lookup (another pending answer) schedules the next poll.
   }, [pendingLookupId, phase, pollIntervalMs, settle])
 
+  // Focus moves to the review once per consultation: a later update of the same draft, such as the
+  // conflict on confirmation, leaves the focus where the person is.
+  const readyLookupId = readyLookup?.id ?? null
   useEffect(() => {
-    if (readyLookup) reviewHeadingRef.current?.focus()
-  }, [readyLookup])
+    if (readyLookupId) reviewHeadingRef.current?.focus()
+  }, [readyLookupId])
 
   // The shortcut to the expense already entered opens it in its own month, so it needs the expense's date.
   useEffect(() => {
