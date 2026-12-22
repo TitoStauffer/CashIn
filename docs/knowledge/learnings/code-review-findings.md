@@ -166,6 +166,10 @@ Esta nota converte os achados históricos do Agent de Code Review em regras prev
   - **Correção:** `architecture/database.md` e `architecture/api.md` passaram a citar a tabela, suas garantias e o worker.
   - **Prevenção:** antes de abrir o PR, para cada caminho alterado, abra a nota que o `context-map` indica, e não só a nota do domínio da feature.
 - **Ocorrência no [PR #144](https://github.com/TitoStauffer/CashIn/pull/144#pullrequestreview-6452018447), DEV-170 (SHA `5f650e0`, LOW):** o status novo `limit_reached` entrou numa seção nova do `docs/api.md`, mas a enumeração genérica de `status` do `GET /invoice-lookups/:lookupId` continuou com `pending`, `ready` ou `failed`. Um cliente escrito por ela (DEV-171, DEV-172) não trataria o valor novo. **Correção:** a enumeração passou a incluir `limit_reached`, com a mensagem e o que o cliente faz com ele. **Prevenção:** quando um tipo de resposta ganha uma variante, procure no contrato a enumeração antiga dos valores (`grep` pelos valores existentes juntos) e atualize-a no mesmo commit. A seção nova não substitui a lista que o cliente lê.
+- **Ocorrência no [PR #147](https://github.com/TitoStauffer/CashIn/pull/147#pullrequestreview-6458430000), DEV-173 (SHA `18ca6a5`, LOW):**
+  - **Problema:** a nota nova de `docs/ci.md` dizia que "todo passo" roda com `pipefail`, mas os passos com `shell: pwsh` explícito ficam de fora, como o próprio PR declarava.
+  - **Correção:** a frase passou a dizer "todo passo em bash" e cita a exceção.
+  - **Prevenção:** uma regra documentada com "todo" ou "nunca" é conferida contra as exceções que a própria entrega lista antes de ir para o PR.
 
 ## 10. Testes devem reproduzir o risco, não apenas a configuração
 
