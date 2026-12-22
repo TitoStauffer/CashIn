@@ -83,6 +83,8 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
+        # A job-level run default replaces the workflow's, so bash (and its -eo pipefail) is repeated here (DEV-173).
+        shell: bash
         working-directory: tools/github-reviewer
 
     steps:
@@ -155,6 +157,8 @@ jobs:
     timeout-minutes: 28
     defaults:
       run:
+        # A job-level run default replaces the workflow's, so bash (and its -eo pipefail) is repeated here (DEV-173).
+        shell: bash # the test log goes through tee and the compose checks through node, so pipefail must hold here
         working-directory: apps/api
 
     services:
@@ -341,6 +345,8 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
+        # A job-level run default replaces the workflow's, so bash (and its -eo pipefail) is repeated here (DEV-173).
+        shell: bash
         working-directory: apps/web
 
     steps:
@@ -400,6 +406,8 @@ jobs:
     timeout-minutes: 12
     defaults:
       run:
+        # A job-level run default replaces the workflow's, so bash (and its -eo pipefail) is repeated here (DEV-173).
+        shell: bash
         working-directory: apps/mobile
     env:
       # No usage report from the Expo CLI and non-interactive output in CI.

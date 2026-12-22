@@ -34,6 +34,7 @@ Edições de título ou corpo executam o workflow confiável e leve `.github/wor
 - Antes dos testes, um passo confirma a conexão pelo driver `pg`, o mesmo usado pelos testes.
 - Cada teste de integração cria um schema temporário, aplica as migrations com o mecanismo oficial do projeto (`runMigrations`, em `src/database.ts`, que lê `apps/api/migrations/`) e remove o schema ao final. O teste de autenticação aplica as migrations duas vezes, o que valida a idempotência.
 - **Proteção contra falso verde:** o passo "Ensure no test was skipped" lê a linha de resumo do `node:test` (`skipped N`, nos formatos TAP e spec) e falha o job se algum teste foi pulado.
+- **Falha dentro de pipe ([DEV-173](https://titostauffer.atlassian.net/browse/DEV-173)):** todo passo em bash roda com `-eo pipefail` (os dois passos com `shell: pwsh` explícito, que validam o vault e os scripts do runner, ficam de fora). O padrão do workflow liga isso, mas um `defaults.run` no nível do job substitui o do workflow, então os jobs `GitHub Reviewer`, `API`, `Web` e `Mobile` repetem `shell: bash`. Sem isso, `npm run test:coverage | tee` devolvia o código do `tee`, e uma suíte da API falhando ficava verde, assim como as validações de `docker compose ... | node`. Um teste de contrato em `tools/github-reviewer/test/workflow-contract.test.mjs` falha se algum desses jobs perder o `shell: bash`.
 
 ## SMTP e dependências externas
 

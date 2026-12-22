@@ -26,6 +26,31 @@ test('serializes merge-readiness publications for the same pull request', () => 
   assert.match(mergeReadinessWorkflow, /^\s+cancel-in-progress:\s*false\s*$/m);
 });
 
+// The workflow default turns on `bash -eo pipefail`, but a job-level `defaults.run` replaces it: without
+// `shell: bash` there, `cmd | tee log` reported the exit code of `tee` and a failing suite stayed green (DEV-173).
+function assertCiRunsWithPipefail(workflow) {
+  assert.match(workflow, /^defaults:\r?\n  run:\r?\n(?:\s+#.*\r?\n)*\s+shell: bash\s*$/m);
+  const jobDefaults = [...workflow.matchAll(/^    defaults:\r?\n      run:\r?\n((?:        .*\r?\n)+)/gm)].map((match) => match[1]);
+  assert.equal(jobDefaults.length, 4, 'GitHub Reviewer, API, Web and Mobile set their own working directory');
+  for (const block of jobDefaults) assert.match(block, /^        shell: bash(?:\s+#.*)?\s*$/m);
+}
+
+test('runs every CI step with pipefail, including jobs that set their own run defaults (DEV-173)', () => {
+  assertCiRunsWithPipefail(ciWorkflow);
+});
+
+test('the pipefail rule refuses a job default without bash and a workflow default without it (sensitivity)', () => {
+  const apiShell = /^        shell: bash # the test log goes through tee[^\n]*\n/m;
+  assert.match(ciWorkflow, apiShell);
+  assert.throws(() => assertCiRunsWithPipefail(ciWorkflow.replace(apiShell, '')));
+  for (const workingDirectory of ['tools/github-reviewer', 'apps/web', 'apps/mobile']) {
+    const withoutShell = ciWorkflow.replace(new RegExp(`^        shell: bash\\s*\\r?\\n(        working-directory: ${workingDirectory})`, 'm'), '$1');
+    assert.notEqual(withoutShell, ciWorkflow, workingDirectory);
+    assert.throws(() => assertCiRunsWithPipefail(withoutShell), workingDirectory);
+  }
+  assert.throws(() => assertCiRunsWithPipefail(ciWorkflow.replace(/^    shell: bash\s*$/m, '    shell: sh')));
+});
+
 test('sequences PR metadata, implementation checks, SonarQube and agent orchestration', () => {
   assert.match(ciWorkflow, /^  pr-title:\s*$/m);
   assert.match(ciWorkflow, /^  automation-tools:\s*\r?\n(?:\s+#.*\r?\n)*\s+name: GitHub Reviewer\s*\r?\n\s+needs: pr-title/m);
