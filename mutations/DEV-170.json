@@ -187,7 +187,7 @@
       "id": "repo-cap-on-conflict",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
-      "find": "WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3",
+      "find": "WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3::int",
       "replace": "WHERE true",
       "command": [
         "npx",
@@ -201,8 +201,8 @@
       "id": "repo-cap-first-of-month",
       "package": "apps/api",
       "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
-      "find": "SELECT $1::date, $2 WHERE $2 <= $3",
-      "replace": "SELECT $1::date, $2",
+      "find": "SELECT $1::date, $2::int WHERE $2::int <= $3::int",
+      "replace": "SELECT $1::date, $2::int",
       "command": [
         "npx",
         "tsx",

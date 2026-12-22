@@ -172,9 +172,9 @@ export class PostgresInvoiceLookupsRepository implements InvoiceLookupRepository
       // month's row lock in turn and each one sees the total the previous one wrote.
       const spend = await transaction.query<{ spent_cents: number }>(
         `INSERT INTO nfce_monthly_spend AS spend (month, spent_cents)
-         SELECT $1::date, $2 WHERE $2 <= $3
+         SELECT $1::date, $2::int WHERE $2::int <= $3::int
          ON CONFLICT (month) DO UPDATE SET spent_cents = spend.spent_cents + EXCLUDED.spent_cents, updated_at = now()
-         WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3
+         WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3::int
          RETURNING spent_cents`,
         [month, costCents, capCents],
       );
