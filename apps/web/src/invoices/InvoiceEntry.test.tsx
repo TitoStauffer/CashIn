@@ -197,3 +197,20 @@ describe('InvoiceEntry', () => {
     expect(get).toHaveBeenCalledTimes(calls)
   })
 })
+
+describe('InvoiceEntry after a conflict whose consultation cannot be read again', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('keeps the confirmation blocked', async () => {
+    vi.spyOn(invoiceLookupsApi, 'create').mockResolvedValue(ready)
+    vi.spyOn(invoiceLookupsApi, 'get').mockRejectedValue(new InvoiceLookupApiError('', 500))
+    const create = vi.spyOn(expensesApi, 'create').mockRejectedValue(Object.assign(new Error(''), { status: 409 }))
+    renderEntry()
+    const user = await sendLink()
+    await screen.findByRole('heading', { name: 'Revise a despesa' })
+    await user.click(screen.getByRole('button', { name: 'Lançar despesa' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta nota fiscal já foi lançada nesta carteira.')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Lançar despesa' })).toBeDisabled())
+    expect(create).toHaveBeenCalledTimes(1)
+  })
+})

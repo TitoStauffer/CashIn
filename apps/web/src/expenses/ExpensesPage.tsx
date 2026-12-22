@@ -166,7 +166,9 @@ export function ExpensesPage({ userEmail, isLoggingOut, onLogout }: ExpensesPage
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || (error instanceof Error && error.name === 'AbortError')) return
-        setOpenItems({ expenseId: openItemsExpenseId, error: getErrorMessage(error, 'load') })
+        setOpenItems({ expenseId: openItemsExpenseId, error: getApiErrorFeedback(error, 'Não foi possível carregar os itens da nota. Verifique sua conexão e tente novamente.', {
+          404: 'Esta despesa não foi encontrada nesta carteira. Atualize a lista e tente novamente.',
+        }) })
       })
     return () => controller.abort()
   }, [openItemsExpenseId, activeWalletId])

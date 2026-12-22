@@ -514,7 +514,7 @@ describe('ExpensesPage invoice entry (DEV-171)', () => {
     vi.mocked(expensesApi.list).mockResolvedValue({ items: [fromInvoice] })
     vi.spyOn(expensesApi, 'get').mockRejectedValue(Object.assign(new Error(''), { status: 500 }))
     await renderPage()
-    expect(await screen.findByText('Não foi possível carregar as despesas. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
+    expect(await screen.findByText('Não foi possível carregar os itens da nota. Verifique sua conexão e tente novamente.')).toBeInTheDocument()
   })
 
   it('does not show a consultation from one wallet in another', async () => {

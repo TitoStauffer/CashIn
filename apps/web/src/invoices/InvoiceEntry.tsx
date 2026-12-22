@@ -70,6 +70,8 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
   const [isConfirming, setIsConfirming] = useState(false)
   // The shortcut to the expense already entered, kept with the expense it points to, so a link fetched for an
   // earlier answer never shows for another one.
+  // Set by a 409 on confirmation: the invoice was entered meanwhile, even if re-reading the consultation failed.
+  const [enteredMeanwhile, setEnteredMeanwhile] = useState(false)
   const [existingLink, setExistingLink] = useState<{ expenseId: string; href: string } | null>(null)
   const reviewHeadingRef = useRef<HTMLHeadingElement>(null)
   const pendingLookupId = phase.kind === 'pending' ? phase.lookupId : null
@@ -145,7 +147,7 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
 
   async function handleConfirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!readyLookup?.draft || existingExpenseId) return
+    if (!readyLookup?.draft || existingExpenseId || enteredMeanwhile) return
     if (!categoryId) {
       setReviewError('Selecione a categoria da despesa.')
       return
@@ -175,6 +177,7 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
       const status = error instanceof Error && 'status' in error ? Number(error.status) : undefined
       if (status === 409) {
         // Entered meanwhile (another tab or person): read the consultation again for the existing expense.
+        setEnteredMeanwhile(true)
         const lookup = await invoiceLookupsApi.get(readyLookup.id).catch(() => null)
         setPhase({ kind: 'ready', lookup: { ...readyLookup, existingExpenseId: lookup?.existingExpenseId ?? null } })
         setReviewError(ALREADY_ENTERED_MESSAGE)
@@ -306,7 +309,7 @@ export function InvoiceEntry({ categories, paymentMethods, creditCards, onConfir
           {reviewError && <p className="expenses-alert expenses-alert--error" role="alert">{reviewError}</p>}
           <div className="expense-editor__actions">
             <button className="expenses-secondary-button" type="button" onClick={onCancel} disabled={isConfirming}>Cancelar</button>
-            <button className="expenses-primary-button" type="submit" disabled={isConfirming || !!existingExpenseId}>{isConfirming ? 'Lançando…' : 'Lançar despesa'}</button>
+            <button className="expenses-primary-button" type="submit" disabled={isConfirming || !!existingExpenseId || enteredMeanwhile}>{isConfirming ? 'Lançando…' : 'Lançar despesa'}</button>
           </div>
         </form>
       )}

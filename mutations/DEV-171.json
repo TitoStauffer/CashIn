@@ -5,8 +5,8 @@
       "id": "entry-already-entered-blocks-confirm",
       "package": "apps/web",
       "file": "apps/web/src/invoices/InvoiceEntry.tsx",
-      "find": "disabled={isConfirming || !!existingExpenseId}>",
-      "replace": "disabled={isConfirming}>",
+      "find": "disabled={isConfirming || !!existingExpenseId || enteredMeanwhile}>",
+      "replace": "disabled={isConfirming || enteredMeanwhile}>",
       "command": [
         "npx",
         "vitest",
@@ -161,6 +161,34 @@
       "file": "apps/web/src/expenses/ExpensesPage.tsx",
       "find": "{(expense.itemCount ?? 0) > 0 && (",
       "replace": "{true && (",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/expenses/ExpensesPage.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "entry-conflict-keeps-blocked",
+      "package": "apps/web",
+      "file": "apps/web/src/invoices/InvoiceEntry.tsx",
+      "find": "        setEnteredMeanwhile(true)",
+      "replace": "        void 0",
+      "command": [
+        "npx",
+        "vitest",
+        "run",
+        "src/invoices/InvoiceEntry.test.tsx"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "page-items-error-names-items",
+      "package": "apps/web",
+      "file": "apps/web/src/expenses/ExpensesPage.tsx",
+      "find": "'Não foi possível carregar os itens da nota. Verifique sua conexão e tente novamente.'",
+      "replace": "'Não foi possível carregar as despesas. Verifique sua conexão e tente novamente.'",
       "command": [
         "npx",
         "vitest",
