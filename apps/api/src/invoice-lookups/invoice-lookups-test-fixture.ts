@@ -2,6 +2,8 @@ import type {
   ClaimedInvoiceLookup, InvoiceDraft, InvoiceLookup, InvoiceLookupFailureReason, InvoiceLookupRepository,
   NfceProvider, NfceProviderResult,
 } from "./invoice-lookups.types.js";
+import type { NfceSpendRepository } from "./nfce-budget.js";
+import type { LookupBudget } from "./invoice-lookup-worker.js";
 
 // In-memory stand-in for the PostgreSQL repository, with the same reuse, lease and expiry rules.
 export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
@@ -65,6 +67,12 @@ export class MemoryInvoiceLookupRepository implements InvoiceLookupRepository {
     if (lookup) Object.assign(lookup, { nextAttemptAt: this.now + delaySeconds * 1000, lockedUntil: 0 });
   }
 
+  async findReadyDraft(accessKey: string): Promise<InvoiceDraft | null> {
+    const ready = [...this.lookups.values()].find((lookup) => lookup.accessKey === accessKey && lookup.status === "ready"
+      && Date.parse(lookup.expiresAt) > this.now);
+    return ready?.draft ?? null;
+  }
+
   async deleteExpired(): Promise<number> {
     let deleted = 0;
     for (const [id, lookup] of this.lookups) {
@@ -111,4 +119,36 @@ export function draftFor(accessKey: string): InvoiceDraft {
     totalAmount: "36.53",
     items: [{ description: "Arroz 5kg", quantity: "1", unit: "UN", unitAmount: "27.9", totalAmount: "27.90" }],
   };
+}
+
+// A budget that never refuses, for tests that are not about the monthly cap.
+export const openBudget: LookupBudget = { reserve: async () => true, release: async () => {} };
+
+// In-memory monthly spend with the same rules as the PostgreSQL one: the reservation is refused past the cap or
+// for an attempt that no longer owns the lookup, and the release gives back to the month it was taken from.
+export class MemoryNfceSpendRepository implements NfceSpendRepository {
+  readonly spent = new Map<string, number>();
+  readonly reservations = new Map<string, { attempt: number; month: string; cents: number }>();
+
+  constructor(private readonly lookups: MemoryInvoiceLookupRepository) {}
+
+  async reserve(lookupId: string, attempt: number, month: string, costCents: number, capCents: number) {
+    const lookup = this.lookups.lookups.get(lookupId);
+    const current = this.spent.get(month) ?? 0;
+    if (!lookup || lookup.status !== "pending" || lookup.attempts !== attempt || current + costCents > capCents) {
+      return { reserved: false, spentCents: current };
+    }
+    this.spent.set(month, current + costCents);
+    this.reservations.set(lookupId, { attempt, month, cents: costCents });
+    return { reserved: true, spentCents: current + costCents };
+  }
+
+  async release(lookupId: string, attempt: number) {
+    const reservation = this.reservations.get(lookupId);
+    if (!reservation || reservation.attempt !== attempt) return null;
+    this.reservations.delete(lookupId);
+    const spentCents = (this.spent.get(reservation.month) ?? 0) - reservation.cents;
+    this.spent.set(reservation.month, spentCents);
+    return { month: reservation.month, spentCents };
+  }
 }

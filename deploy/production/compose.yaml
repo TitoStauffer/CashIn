@@ -67,6 +67,10 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Reading invoices from their QR code (DEV-169, DEV-170): off until all are set in deploy/production/.env.
+      INFOSIMPLES_TOKEN: ${INFOSIMPLES_TOKEN:-}
+      NFCE_LOOKUP_COST_BRL: ${NFCE_LOOKUP_COST_BRL:-}
+      NFCE_MONTHLY_CAP_BRL: ${NFCE_MONTHLY_CAP_BRL:-50.00}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_LOGS_EXPORTER: otlp
       OTEL_METRICS_EXPORTER: otlp

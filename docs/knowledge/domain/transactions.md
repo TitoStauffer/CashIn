@@ -23,6 +23,12 @@ As despesas pertencem a uma carteira e podem usar uma forma de pagamento cadastr
   - o host oficial da SEFAZ do estado da nota.
 
   A API nunca acessa a URL: consulta o fornecedor pela chave. A consulta (`invoice_lookups`) é processada por um worker dentro da API, que reserva cada linha com `FOR UPDATE SKIP LOCKED` e um prazo (`locked_until`); falha transitória tem até 3 tentativas. O resultado é um rascunho que expira em 24 horas e nunca guarda o CPF nem o nome do consumidor. A despesa só nasce quando a pessoa confirma o rascunho por `POST /expenses`. A mesma nota na mesma carteira reaproveita a consulta para não pagar duas vezes. O fornecedor é a Infosimples, e a leitura fica desligada sem `INFOSIMPLES_TOKEN`. O contrato do fornecedor saiu da página pública e precisa ser conferido com a documentação da conta antes de configurar o token.
+- **Teto mensal das consultas pagas (DEV-170):** `nfce-budget.ts`.
+  - **Reserva:** cada tentativa reserva o custo em `nfce_monthly_spend`, no mês de America/Sao_Paulo, antes de chamar o fornecedor. Um único `INSERT … ON CONFLICT … WHERE gasto + custo <= teto` serializa as reservas concorrentes pela linha do mês. A reserva fica registrada na própria consulta (`reserved_month`, `reserved_cents`) e só vale para a tentativa corrente.
+  - **Limite atingido:** sem reserva, a consulta falha com `budget_exhausted`, que o cliente lê como `limit_reached`.
+  - **Devolução:** o custo volta ao mês em que foi reservado só quando o fornecedor declara `billable: false`. Na dúvida, fica gasto.
+  - **Mesma nota:** um rascunho pronto da mesma chave em qualquer carteira é reaproveitado sem custo.
+  - **Liga e desliga:** a leitura só liga com token, custo e teto válidos (`nfce-setup.ts`).
 
 ## Metas
 
@@ -46,6 +52,8 @@ Metas de investimento possuem objetivo, progresso e aportes. Um aporte deve alte
 - [`apps/api/src/invoice-lookups/invoice-lookup-worker.ts`](../../../apps/api/src/invoice-lookups/invoice-lookup-worker.ts)
 - [`apps/api/src/invoice-lookups/infosimples-nfce-provider.ts`](../../../apps/api/src/invoice-lookups/infosimples-nfce-provider.ts)
 - [`apps/api/migrations/022_invoice_lookups.sql`](../../../apps/api/migrations/022_invoice_lookups.sql)
+- [`apps/api/migrations/023_nfce_monthly_spend.sql`](../../../apps/api/migrations/023_nfce_monthly_spend.sql)
+- [`apps/api/src/invoice-lookups/nfce-budget.ts`](../../../apps/api/src/invoice-lookups/nfce-budget.ts)
 - [`apps/api/src/credit-cards/card-payment-description.ts`](../../../apps/api/src/credit-cards/card-payment-description.ts)
 - [`apps/api/src/investment-goals/investment-goals.service.ts`](../../../apps/api/src/investment-goals/investment-goals.service.ts)
 - [`apps/api/src/payment-methods/payment-methods.service.ts`](../../../apps/api/src/payment-methods/payment-methods.service.ts)

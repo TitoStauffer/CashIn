@@ -1,0 +1,313 @@
+{
+  "ticket": "DEV-170",
+  "mutations": [
+    {
+      "id": "budget-cost-required",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "if (rawCost === undefined || rawCost.trim() === \"\") return",
+      "replace": "if (false) return",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-cost-positive",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "if (costCents === null || costCents <= 0) return",
+      "replace": "if (costCents === null) return",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-cost-within-cap",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "if (costCents > capCents) return",
+      "replace": "if (false) return",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-default-cap",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "DEFAULT_MONTHLY_CAP_BRL = \"50.00\"",
+      "replace": "DEFAULT_MONTHLY_CAP_BRL = \"500.00\"",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-month-sao-paulo",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "timeZone: \"America/Sao_Paulo\"",
+      "replace": "timeZone: \"UTC\"",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-warning-once",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "spentCents - this.config.costCents < warningCents",
+      "replace": "true",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "budget-gauge-month-turn",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-budget.ts",
+      "find": "this.month === monthInSaoPaulo(this.now()) ? this.spentCents : 0",
+      "replace": "this.spentCents",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "setup-needs-valid-budget",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/nfce-setup.ts",
+      "find": "if (!budget.ok) return { enabled: false, reason: budget.reason };",
+      "replace": "if (!budget.ok && false) return { enabled: false, reason: budget.reason };",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-cap-enforced",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (!await this.budget.reserve(claimed.id, claimed.attempts)) {",
+      "replace": "if (!await this.budget.reserve(claimed.id, claimed.attempts) && false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-refund-not-charged",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (result.notCharged) await this.budget.release",
+      "replace": "if (false) await this.budget.release",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "worker-reuse-known-draft",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookup-worker.ts",
+      "find": "if (known) {",
+      "replace": "if (false) {",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookup-worker.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "provider-explicit-not-billable",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/infosimples-nfce-provider.ts",
+      "find": "payload.header.billable === false ?",
+      "replace": "!payload.header.billable ?",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/infosimples-nfce-provider.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "service-limit-reached-status",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/invoice-lookups.service.ts",
+      "find": "lookup.failureReason === \"budget_exhausted\" ? \"limit_reached\" : lookup.status",
+      "replace": "lookup.status",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/invoice-lookups.routes.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-cap-on-conflict",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "WHERE spend.spent_cents + EXCLUDED.spent_cents <= $3",
+      "replace": "WHERE true",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-cap-first-of-month",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "SELECT $1::date, $2 WHERE $2 <= $3",
+      "replace": "SELECT $1::date, $2",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-reserve-own-attempt",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "const reserved = (owned.rowCount ?? 0) === 1 && spend.rows.length === 1;",
+      "replace": "const reserved = spend.rows.length === 1;",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-release-own-attempt",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "WHERE id = $1 AND attempts = $2 AND reserved_cents IS NOT NULL",
+      "replace": "WHERE id = $1 AND reserved_cents IS NOT NULL",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-release-to-reserved-month",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "FROM cleared WHERE spend.month = cleared.reserved_month",
+      "replace": "FROM cleared WHERE true",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "repo-ready-draft-not-expired",
+      "package": "apps/api",
+      "file": "apps/api/src/invoice-lookups/postgres-invoice-lookups.repository.ts",
+      "find": "WHERE access_key = $1 AND status = 'ready' AND expires_at > now()",
+      "replace": "WHERE access_key = $1 AND status = 'ready'",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "migration-reservation-shape",
+      "package": "apps/api",
+      "file": "apps/api/migrations/023_nfce_monthly_spend.sql",
+      "find": "CHECK ((reserved_month IS NULL) = (reserved_cents IS NULL))",
+      "replace": "CHECK (true)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "migration-spend-not-negative",
+      "package": "apps/api",
+      "file": "apps/api/migrations/023_nfce_monthly_spend.sql",
+      "find": "CHECK (spent_cents >= 0)",
+      "replace": "CHECK (true)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "migration-month-first-day",
+      "package": "apps/api",
+      "file": "apps/api/migrations/023_nfce_monthly_spend.sql",
+      "find": "CHECK (month = date_trunc('month', month)::date)",
+      "replace": "CHECK (true)",
+      "command": [
+        "npx",
+        "tsx",
+        "--test",
+        "src/invoice-lookups/nfce-budget.integration.test.ts"
+      ],
+      "timeoutSeconds": 300
+    }
+  ]
+}

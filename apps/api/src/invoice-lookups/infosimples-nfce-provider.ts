@@ -19,6 +19,7 @@ type Fetch = typeof fetch;
 
 interface InfosimplesResponse {
   code?: unknown;
+  header?: unknown;
   data?: unknown;
 }
 
@@ -147,12 +148,23 @@ export class InfosimplesNfceProvider implements NfceProvider {
     } catch {
       return { kind: "transient_error" };
     }
-    if (payload.code === NOT_FOUND_CODE) return { kind: "not_found" };
-    if (payload.code !== SUCCESS_CODE) return { kind: "transient_error" };
-    const invoice = Array.isArray(payload.data) ? payload.data[0] : undefined;
-    if (!isRecord(invoice)) return { kind: "unreadable" };
-    if (invoice.cancelada === true || invoice.cancelada === "true" || invoice.cancelada === "Sim") return { kind: "cancelled" };
-    const draft = draftFromInfosimples(accessKey, invoice);
-    return draft ? { kind: "found", draft } : { kind: "unreadable" };
+    return withCharge(resultOf(accessKey, payload), payload);
   }
+}
+
+function resultOf(accessKey: string, payload: InfosimplesResponse): NfceProviderResult {
+  if (payload.code === NOT_FOUND_CODE) return { kind: "not_found" };
+  if (payload.code !== SUCCESS_CODE) return { kind: "transient_error" };
+  const invoice = Array.isArray(payload.data) ? payload.data[0] : undefined;
+  if (!isRecord(invoice)) return { kind: "unreadable" };
+  if (invoice.cancelada === true || invoice.cancelada === "true" || invoice.cancelada === "Sim") return { kind: "cancelled" };
+  const draft = draftFromInfosimples(accessKey, invoice);
+  return draft ? { kind: "found", draft } : { kind: "unreadable" };
+}
+
+// The provider's response header states whether the consultation was billed (DEV-170). Only an explicit
+// false gives the reserved cost back; a missing or unexpected value keeps it spent, so the monthly total can
+// only be counted high, never low. A request that got no readable answer also keeps it spent.
+function withCharge(result: NfceProviderResult, payload: InfosimplesResponse): NfceProviderResult {
+  return isRecord(payload.header) && payload.header.billable === false ? { ...result, notCharged: true } : result;
 }

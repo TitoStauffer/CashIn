@@ -120,3 +120,17 @@ test("issue dates are read in Brazilian and ISO formats and must exist", () => {
   assert.equal(dateFrom("2026/12/21"), null);
   assert.equal(dateFrom(20261221), null);
 });
+
+test("only an explicit billable false in the response header marks the consultation as not charged", async () => {
+  const notCharged = await providerReturning({ code: 612, header: { billable: false }, data: [] }).provider.lookup(KEY, AbortSignal.timeout(1000));
+  assert.deepEqual(notCharged, { kind: "not_found", notCharged: true });
+  for (const header of [{ billable: true }, {}, { billable: "false" }, null, undefined]) {
+    const result = await providerReturning({ code: 612, header, data: [] }).provider.lookup(KEY, AbortSignal.timeout(1000));
+    assert.deepEqual(result, { kind: "not_found" }, JSON.stringify(header));
+  }
+  const found = await providerReturning({ code: 200, header: { billable: true }, data: [invoice()] }).provider.lookup(KEY, AbortSignal.timeout(1000));
+  assert.equal(found.kind, "found");
+  assert.equal(found.notCharged, undefined);
+  // No readable answer: the cost stays spent.
+  assert.deepEqual(await providerReturning("<html>").provider.lookup(KEY, AbortSignal.timeout(1000)), { kind: "transient_error" });
+});
